@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/png" href="./plm-seal.png" />
+    <title>PLM Research Management System</title>
+    <script>
+      // Before the first paint, so dark mode never flashes white.
+      try { if (localStorage.getItem('plm-theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch (e) { /* storage blocked: light */ }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

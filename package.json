@@ -1,0 +1,14 @@
+{
+  "name": "plm-research-management-system",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "workspaces": ["client"],
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "dev": "npm run dev --workspace client",
+    "build": "npm run build --workspace client",
+    "check": "node scripts/check.mjs",
+    "check:contrast": "node scripts/contrast.mjs"
+  }
+}
