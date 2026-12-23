@@ -1,0 +1,77 @@
+/* THE theme file: every color, the font and the corner sizes of the system live here. Change a value here and it changes everywhere.
+   Light values are the default; dark values replace them when <html data-theme="dark">. Text pairs meet WCAG AA (npm run check:contrast). */
+@font-face { font-family: 'Nunito'; font-weight: 200 1000; font-display: swap; src: url('/fonts/nunito-latin-ext.woff2') format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Nunito'; font-weight: 200 1000; font-display: swap; src: url('/fonts/nunito-latin.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+:root {
+  --font: 'Nunito', 'Segoe UI', sans-serif;
+  --radius-card: 14px;
+  --radius-field: 10px;
+  --sidebar-width: 252px;
+}
+
+:root, [data-theme="light"] {
+  color-scheme: light;
+  --page: #C9DFED;          /* page background and the active menu item */
+  --card: #F8FAFD;          /* cards and top bar */
+  --soft: #E8F0F6;          /* quiet panels, hover, disabled fields */
+  --table-head: #D3E0E8;
+  --line: #D8E2E9;          /* thin dividers */
+  --control-line: #748B98;  /* borders of fields and pills */
+  --text: #1D333F;
+  --muted: #465B68;
+  --link: #1F5872;
+  --primary: #275167;       /* main buttons, current page number */
+  --primary-hover: #1D4052;
+  --on-primary: #FFFFFF;
+  --tab: #C77A2B;           /* underline of the active tab */
+  --good: #2F6F5E;
+  --bad: #C8372D;
+  --warn: #87500F;
+  --sidebar: #275167;
+  --sidebar-text: #F3F8FB;
+  --sidebar-muted: #C9DFED;
+  --sidebar-hover: #2F5B72;
+  --on-active: #1D4052;     /* text on the active menu item */
+  --logout: #FAC4B9;
+  --dot: #C8372D;           /* notification dot */
+  --chart: #275167;
+  --chart-fill: #27516714;
+  --chart-grid: #DFE8EE;
+  --flash: #FBE8CF;
+  --backdrop: #0E202973;
+  --shadow: 0 10px 30px #0E202926;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0D1F28;
+  --card: #152E3A;
+  --soft: #1D3B49;
+  --table-head: #234553;
+  --line: #28495A;
+  --control-line: #7494A4;
+  --text: #EAF2F6;
+  --muted: #B0C6D1;
+  --link: #9CD0E8;
+  --primary: #3B7690;
+  --primary-hover: #33687F;
+  --on-primary: #FFFFFF;
+  --tab: #E39A50;
+  --good: #7FD0B6;
+  --bad: #FF9D93;
+  --warn: #F0BC7A;
+  --sidebar: #1D4558;
+  --sidebar-text: #EAF2F6;
+  --sidebar-muted: #BCD3DF;
+  --sidebar-hover: #29566B;
+  --on-active: #EAF2F6;
+  --logout: #F9BDB1;
+  --dot: #FF7F73;
+  --chart: #74B3CF;
+  --chart-fill: #74B3CF24;
+  --chart-grid: #28495A;
+  --flash: #4A3B22;
+  --backdrop: #03090DA6;
+  --shadow: 0 10px 30px #00000073;
+}
