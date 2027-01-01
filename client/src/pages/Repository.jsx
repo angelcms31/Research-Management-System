@@ -91,10 +91,10 @@ export default function Repository() {
                 <section key={t.id} className="result-group" aria-label={t.label}>
                   <h2>{t.label} <span>{n}</span></h2>
                   {shown.map((r) => (
-                    <div key={r.id} className="result">
+                    <div key={r.id} className={`result${isIncomplete(r) ? ' incomplete' : ''}`}>
                       <Link to={`/records/${r.type}/${r.id}`}>{r.title}</Link>
                       <div>{[authorNames(db, r), unitLabel(db, r), `${r.year}, ${semesterName(db, r.semester)}`].join(' · ')}</div>
-                      <div>{[r.journal || r.event, r.indexing && indexOf(db, r.indexing)?.name, agendaLabel(agendaOf(r).agenda), agendaOf(r).sustainable && 'Sustainability', r.hasDrive && 'Drive linked'].filter(Boolean).join(' · ')}{isIncomplete(r) && <strong style={{ color: 'var(--warn)' }}> · Incomplete</strong>}</div>
+                      <div>{[r.journal || r.event, r.indexing && indexOf(db, r.indexing)?.name, agendaLabel(agendaOf(r).agenda), agendaOf(r).sustainable && 'Sustainability', r.hasDrive && 'Drive linked'].filter(Boolean).join(' · ')}{isIncomplete(r) && <strong style={{ color: 'var(--text)' }}> · Incomplete</strong>}</div>
                     </div>
                   ))}
                   {n > 5 && <button type="button" className="text-btn" onClick={() => setOpen({ ...open, [t.id]: !open[t.id] })}>{open[t.id] ? 'Show fewer' : `Show all ${n}`}</button>}

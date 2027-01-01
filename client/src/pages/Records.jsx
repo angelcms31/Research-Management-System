@@ -143,12 +143,12 @@ function RecordList({ type }) {
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.id} className={r.id === highlight ? 'flash' : ''}>
+                  <tr key={r.id} className={r.id === highlight ? 'flash' : isIncomplete(r) ? 'incomplete' : undefined} title={isIncomplete(r) ? `Missing: ${r.missing.map(fieldLabel).join(', ')}` : undefined}>
                     <td style={{ minWidth: 185, maxWidth: 360 }}>
                       <Link to={`/records/${type}/${r.id}`} className="title-link">{r.title}</Link>
                       {(r.journal || r.event) && <div className="sub">{r.journal || r.event}</div>}
                       {r.doi && <div className="sub">DOI: <a href={`https://doi.org/${r.doi}`} target="_blank" rel="noopener noreferrer">{r.doi}</a></div>}
-                      {isIncomplete(r) && <div className="sub" style={{ color: 'var(--warn)' }}><strong>Incomplete.</strong> Missing: {r.missing.map(fieldLabel).join(', ')}</div>}
+                      {isIncomplete(r) && <div className="sub" style={{ color: 'var(--text)', fontWeight: 700 }}>Incomplete</div>}
                     </td>
                     <td data-label={peopleLabel} style={{ minWidth: 130 }}><div>{authorNames(db, r)}{t.kinds && !isContributor(user) && <div className="sub">{KINDS[metaOf(r).people].noun === 'author' ? 'Faculty' : KINDS[metaOf(r).people].kindLabel}</div>}</div></td>
                     <td data-label={unitName}><div>{unitLabel(db, r)}{t.course && <div className="sub">{PROGRAM}: {nameOf(db, 'courses', r.course, 'code')}</div>}</div></td>

@@ -46,7 +46,7 @@ option { background: var(--card); color: var(--text); }
 .tbl th button:focus-visible { outline: 2.5px solid var(--link); outline-offset: 3px; border-radius: 4px; }
 .tbl td { padding: 15px 12px; font-size: 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .tbl th:first-child, .tbl td:first-child { padding-left: 26px; }
-.tbl th:last-child, .tbl td:last-child { padding-right: 22px; }
+.tbl th:last-child, .tbl td:last-child { padding-right: 30px; }
 .tbl tbody tr:last-child td { border-bottom: none; }
 .tbl tbody tr:hover td { background: var(--soft); }
 .tbl tr.total td, .tbl tr.group td { font-weight: 700; background: var(--soft); }
@@ -54,9 +54,9 @@ option { background: var(--card); color: var(--text); }
 .tbl .num { text-align: center; }
 .tbl tr.off td { color: var(--muted); } /* a deactivated row; its status word stays red */
 /* The list tables of the new design: a little tighter, and the action buttons stay in view when the table scrolls inside its card. */
-.sheet > [aria-busy] > .tbl-wrap .tbl th, .sheet > [aria-busy] > .tbl-wrap .tbl td { padding-inline: 10px; }
+.sheet > [aria-busy] > .tbl-wrap .tbl th, .sheet > [aria-busy] > .tbl-wrap .tbl td { padding-inline: 8px; }
 .sheet > [aria-busy] > .tbl-wrap .tbl :is(th, td):first-child { padding-left: 26px; }
-.sheet > [aria-busy] > .tbl-wrap .tbl :is(th, td):last-child { padding-right: 16px; }
+.sheet > [aria-busy] > .tbl-wrap .tbl :is(th, td):last-child { padding-right: 30px; }
 .sheet > [aria-busy] > .tbl-wrap .tbl :is(th.act, td:has(> .row-actions)) { position: sticky; right: 0; }
 .sheet .tbl.cards td:last-child { background: var(--card); }
 .sheet .tbl.cards tbody tr:hover td:last-child { background: var(--soft); }
@@ -83,6 +83,9 @@ option { background: var(--card); color: var(--text); }
 .sort-arrows i:first-child { border-top: 0; border-bottom: 5px solid currentColor; } .sort-arrows i:last-child { border-bottom: 0; border-top: 5px solid currentColor; }
 [aria-sort="ascending"] .sort-arrows i:first-child, [aria-sort="descending"] .sort-arrows i:last-child { opacity: 1; }
 [aria-sort="ascending"] .sort-arrows i:last-child, [aria-sort="descending"] .sort-arrows i:first-child { opacity: .15; }
+/* An incomplete paper: the whole row is yellow, and the word "Incomplete" says why. */
+.tbl tr.incomplete, .tbl tr.incomplete td { background: var(--highlight) !important; }
+.result.incomplete { margin: 0 -12px; padding-inline: 12px; background: var(--highlight); }
 @keyframes flash { 0%, 60% { background: var(--flash); } 100% { background: transparent; } }
 
 /* ─── Loading ─── */

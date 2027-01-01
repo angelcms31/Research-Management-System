@@ -44,6 +44,7 @@
   --chart-grid: #DFE8EE;
   --attention: #9F4410;     /* the Dashboard number that needs attention */
   --flash: #FBE8CF;
+  --highlight: #FCEFB8;     /* yellow row: an incomplete paper */
   --paper: #FFFFFF;         /* the Acknowledgement Letter: always white paper, also in dark mode */
   --backdrop: #0E202973;
   --shadow: 0 10px 30px #0E202926;
@@ -83,6 +84,7 @@
   --chart-grid: #28495A;
   --attention: #F0A06A;
   --flash: #4A3B22;
+  --highlight: #4A4218;
   --backdrop: #03090DA6;
   --shadow: 0 10px 30px #00000073;
 }

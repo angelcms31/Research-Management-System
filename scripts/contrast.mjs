@@ -7,7 +7,7 @@ const lum = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
 // text on background needs 4.5; borders, underlines and marks need 3
-const TEXT = [['text', 'card soft table-head page flash'], ['muted', 'card soft table-head page'], ['link', 'card soft page'], ['on-primary', 'primary primary-hover'], ['good', 'card soft'], ['bad', 'card soft'], ['warn', 'card soft'], ['attention', 'card soft'],
+const TEXT = [['text', 'card soft table-head page flash highlight'], ['muted', 'card soft table-head page highlight'], ['link', 'card soft page highlight'], ['on-primary', 'primary primary-hover'], ['good', 'card soft highlight'], ['bad', 'card soft'], ['warn', 'card soft highlight'], ['attention', 'card soft'],
   ['sidebar-text', 'sidebar sidebar-hover'], ['sidebar-muted', 'sidebar'], ['logout', 'sidebar sidebar-hover'], ['on-active', 'page']];
 const MARKS = [['control-line', 'card'], ['dot', 'card'], ['chart', 'card'], ...[1, 2, 3, 4, 5].map((n) => [`series-${n}`, 'card'])];
 let failed = 0;

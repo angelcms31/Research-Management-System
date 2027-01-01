@@ -62,7 +62,7 @@ export default function Import(head) {
           <tbody>
             {rows.length === 0 && <tr><td colSpan={4} style={{ color: 'var(--muted)' }}>No rows here.</td></tr>}
             {rows.map((r) => (
-              <tr key={r.row}>
+              <tr key={r.row} className={r.status === 'incomplete' ? 'incomplete' : undefined}>
                 <td data-label="Row">{r.row}</td>
                 <td data-label={check.paper ? 'Paper' : 'Name'} style={{ minWidth: 220 }}><div><strong>{r.name || '—'}</strong><div className="sub">{r.sub}</div></div></td>
                 <td data-label="Result"><Badge variant={STATE[r.status][1]}>{STATE[r.status][0]}</Badge></td>
