@@ -14,7 +14,6 @@ import { authorNames, indexOf, isIncomplete, semesterName, unitLabel } from '../
 
 const SORTS = { relevance: 'Most relevant', newest: 'Newest first', oldest: 'Oldest first', title: 'Title A–Z' };
 const FACETS = ['type', 'college', 'year', 'semester', 'author', 'index', 'agenda', 'sustain'];
-const MORE = ['semester', 'author', 'index', 'agenda', 'sustain']; // behind the Filters button
 
 export default function Repository() {
   const db = useLookups();
@@ -22,7 +21,7 @@ export default function Repository() {
   const [params, setParams] = useSearchParams();
   const [draft, setDraft] = useState(params.get('q') || '');
   const [open, setOpen] = useState({});
-  const [more, setMore] = useState(() => MORE.some((k) => params.get(k)) || !!params.get('sort'));
+  const [more, setMore] = useState(false);
   const q = params.get('q') || '';
   const f = Object.fromEntries(FACETS.map((k) => [k, params.get(k) || '']));
   const sort = params.get('sort') || 'relevance';
@@ -39,7 +38,7 @@ export default function Repository() {
   const clear = () => { setDraft(''); setParams({}); setOpen({}); };
 
   const waiting = active && (!search.data || (search.loading && !total)); // the first results are still on their way
-  const moreCount = MORE.filter((k) => f[k]).length;
+  const moreCount = FACETS.filter((k) => f[k]).length;
 
   return (
     <div className="page">
@@ -52,19 +51,18 @@ export default function Repository() {
         <div className="sheet-tools">
           <PaperTabs active="all" />
           <div className="sheet-filters">
-            <FilterSelect label="Record type" value={f.type} onChange={(v) => setP({ type: v })} placeholder="All types" options={visibleTypes(user).map((t) => ({ value: t.id, label: t.label }))} />
-            {user.role !== 'coordinator' && <FilterSelect label={UNIT.one} value={f.college} onChange={(v) => setP({ college: v })} placeholder={`All ${UNIT.lowerMany}`} options={db.colleges.map((c) => ({ value: c.id, label: c.abbr }))} />}
-            <FilterSelect label="Academic year" value={f.year} onChange={(v) => setP({ year: v })} placeholder="All years" options={db.academicYears.map((y) => y.label)} />
+            <form onSubmit={submit} role="search" className="paper-search">
+              <SearchInput value={draft} onChange={setDraft} size={14} aria-label="Search the repository" placeholder="Search all papers" title={`Title, author, ${UNIT.lower}, journal, event or keyword`} />
+              <Btn type="submit">Search</Btn>
+            </form>
             <button type="button" className={`pill${moreCount ? ' on' : ''}`} aria-expanded={more} aria-controls="more-filters" onClick={() => setMore(!more)}><Icon name="sliders" size={15} />{moreCount ? `Filters (${moreCount})` : 'Filters'}</button>
           </div>
         </div>
 
-        <form onSubmit={submit} role="search" className="paper-search">
-          <SearchInput value={draft} onChange={setDraft} size={15} aria-label="Search the repository" placeholder={`Title, author, ${UNIT.lower}, journal, event or keyword`} />
-          <Btn type="submit">Search</Btn>
-        </form>
-
         {more && <div id="more-filters" className="more-filters">
+          <FilterSelect label="Record type" value={f.type} onChange={(v) => setP({ type: v })} placeholder="All types" options={visibleTypes(user).map((t) => ({ value: t.id, label: t.label }))} />
+          {user.role !== 'coordinator' && <FilterSelect label={UNIT.one} value={f.college} onChange={(v) => setP({ college: v })} placeholder={`All ${UNIT.lowerMany}`} options={db.colleges.map((c) => ({ value: c.id, label: c.abbr }))} />}
+          <FilterSelect label="Academic year" value={f.year} onChange={(v) => setP({ year: v })} placeholder="All years" options={db.academicYears.map((y) => y.label)} />
           <FilterSelect label="Semester" value={f.semester} onChange={(v) => setP({ semester: v })} placeholder="All semesters" options={db.semesters.map((s) => ({ value: s.id, label: s.name }))} />
           <FilterSelect label="Author" value={f.author} onChange={(v) => setP({ author: v })} placeholder="Any author" options={search.data?.authors || []} />
           <FilterSelect label="Journal type" value={f.index} onChange={(v) => setP({ index: v })} placeholder="Any journal type" options={db.indexing.map((i) => ({ value: i.id, label: i.name }))} />

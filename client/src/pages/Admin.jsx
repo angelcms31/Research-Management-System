@@ -17,20 +17,18 @@ import { ARCHIVE_NOTE } from '../../../shared/archive.js';
 
 // The Administration page: every screen in one list, each with one line about what it is for. Only screens the person may open are listed.
 const MENU = [
-  ['People', [['/admin/users', 'Users & Roles', 'Add accounts and set roles'], ['/admin/delegation', 'Leave Delegation', 'Give someone access while you are away']]],
-  ['Papers', [['/admin/imports', 'Import', 'Add many papers from Excel'], ['/admin/keywords', 'Keyword Library', 'Merge or archive keywords'], ['/archive', 'Archive', 'Restore archived items']]],
-  ['Lists', [['/courses', UNIT.many, `Merge or split a closed ${UNIT.lower}`], ['/maintenance', 'Maintenance', 'Edit the choices in the forms']]],
-  ['System', [['/admin/audit', 'Audit Log', 'See who changed what'], ['/admin/emails', 'Email Log', 'Check the letters sent'], ['/admin/settings', 'System Settings', 'Sign-in and email options']]],
+  ['People and papers', [['/admin/users', 'Users & Roles', 'Add accounts and set roles'], ['/admin/delegation', 'Leave Delegation', 'Give access while you are away'], ['/admin/imports', 'Import', 'Add many papers from Excel'], ['/admin/keywords', 'Keyword Library', 'Merge or archive keywords'], ['/archive', 'Archive', 'Restore archived items']]],
+  ['Lists and system', [['/courses', UNIT.many, `Merge or split a closed ${UNIT.lower}`], ['/maintenance', 'Maintenance', 'Edit the choices in the forms'], ['/admin/audit', 'Audit Log', 'See who changed what'], ['/admin/emails', 'Email Log', 'Check the letters sent'], ['/admin/settings', 'System Settings', 'Sign-in and email options']]],
 ];
 
 function Menu({ user }) {
   const groups = MENU.map(([name, links]) => [name, links.filter(([to]) => canRoute(user, to))]).filter(([, links]) => links.length);
   return (
-    <div className="page">
+    <div className={`page admin-page${groups.some(([, links]) => links.length > 3) ? ' full' : ''}`}>
       <div className="sheet">
         <div className="sheet-head"><h1>Administration</h1></div>
         <div className="admin-menu">
-          {groups.map(([name, links]) => <section key={name}><h2>{name}</h2>{links.map(([to, label, note]) => <Link key={to} to={to}>{label}<span>{note}</span></Link>)}</section>)}
+          {groups.map(([name, links]) => <section key={name}><h2>{name}</h2>{links.map(([to, label, note]) => <Link key={to} to={to}><div>{label}<span>{note}</span></div><Icon name="chevron-right" size={18} strokeWidth={2.25} /></Link>)}</section>)}
         </div>
       </div>
     </div>

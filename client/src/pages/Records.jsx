@@ -86,7 +86,7 @@ function RecordList({ type }) {
   // The sortable columns, in table order. Phones have no header row, so they get the same choices as a list.
   const sorts = [['title', 'Title'], ['authors', peopleLabel], ['unit', unitName], t.journal && ['indexing', 'Journal Type'], ['agenda', 'Research Agenda'], ['sustain', 'Sustainability'],
     t.funding && ['funded', 'Funding'], t.course && ['n', 'Students (count)'], ['year', 'Year'], ['createdAt', 'Date uploaded']].filter(Boolean);
-  const moreCount = ['kind', 'indexing', 'funding', 'agenda', 'sustain', 'completeness'].filter((k) => f[k]).length + (shared.semester ? 1 : 0);
+  const moreCount = ['unit', 'kind', 'indexing', 'funding', 'agenda', 'sustain', 'completeness'].filter((k) => f[k]).length + (shared.semester ? 1 : 0) + (shared.year ? 1 : 0);
   const count = all === undefined ? 'Loading…' : isContributor(user) ? `${all} of your own submission${all === 1 ? '' : 's'}` : `${all} record${all === 1 ? '' : 's'} you can access${user.role === 'auditor' ? ' · read-only access' : ''}`;
 
   return (
@@ -100,16 +100,16 @@ function RecordList({ type }) {
         <div className="sheet-tools" role="search" aria-label={`Filter ${t.label}`}>
           {!isContributor(user) && <PaperTabs active={type} />}
           <div className="sheet-filters">
-            <SearchInput value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Search this list" size={14} style={{ flex: '1 1 190px', minWidth: 170 }} aria-label={`Search ${t.label}`} />
-            <FilterSelect label="Academic year" value={shared.year} onChange={(v) => { setShared({ year: v }); setPage(1); }} placeholder="All years" options={db.academicYears.map((y) => y.label)} />
-            {user.role !== 'coordinator' && !isContributor(user) && (isOffice
-              ? <FilterSelect label="Office" value={f.unit} onChange={(v) => upd({ unit: v })} placeholder="All offices" options={db.offices.map((o) => ({ value: o.id, label: o.name }))} style={{ width: 150 }} />
-              : <FilterSelect label={UNIT.one} value={f.unit} onChange={(v) => upd({ unit: v })} placeholder={`All ${UNIT.lowerMany}`} options={db.colleges.map((c) => ({ value: c.id, label: `${c.abbr} — ${c.name}` }))} style={{ width: 150 }} />)}
+            <SearchInput value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Search this list" size={14} style={{ flex: '5 1 140px', minWidth: 0 }} aria-label={`Search ${t.label}`} />
             <button type="button" className={`pill${moreCount ? ' on' : ''}`} aria-expanded={more} aria-controls="more-filters" onClick={() => setMore(!more)}><Icon name="sliders" size={15} />{moreCount ? `Filters (${moreCount})` : 'Filters'}</button>
           </div>
         </div>
 
         {more && <div id="more-filters" className="more-filters">
+          <FilterSelect label="Academic year" value={shared.year} onChange={(v) => { setShared({ year: v }); setPage(1); }} placeholder="All years" options={db.academicYears.map((y) => y.label)} />
+          {user.role !== 'coordinator' && !isContributor(user) && (isOffice
+            ? <FilterSelect label="Office" value={f.unit} onChange={(v) => upd({ unit: v })} placeholder="All offices" options={db.offices.map((o) => ({ value: o.id, label: o.name }))} />
+            : <FilterSelect label={UNIT.one} value={f.unit} onChange={(v) => upd({ unit: v })} placeholder={`All ${UNIT.lowerMany}`} options={db.colleges.map((c) => ({ value: c.id, label: `${c.abbr} — ${c.name}` }))} />)}
           <FilterSelect label="Semester" value={shared.semester} onChange={(v) => { setShared({ semester: v }); setPage(1); }} placeholder="All semesters" options={db.semesters.map((s) => ({ value: s.id, label: s.name }))} />
           {t.kinds && !isContributor(user) && <FilterSelect label="Author type" value={f.kind} onChange={(v) => upd({ kind: v })} placeholder="All author types" options={AUTHOR_TYPE_FILTER.filter((o) => user.role !== 'coordinator' || o.value !== 'employees')} />}
           {t.journal && <FilterSelect label="Journal type" value={f.indexing} onChange={(v) => upd({ indexing: v })} placeholder="All journal types" options={db.indexing.map((i) => ({ value: i.id, label: i.name }))} />}
