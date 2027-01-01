@@ -4,15 +4,16 @@ import { ApiError } from '../errors.js';
 import { makeEmail, makeSampleDb } from './db.js';
 import { importPreview, importRows } from './imports.js';
 import { MASTERS, ROLES, TYPES, TYPE_LIST, UNIT, metaOf } from '../../../../shared/schema.js';
-import { canAudit, canCreate, canDelete, canEdit, canReports, canSee, canSeeDrive, isAdmin, isContributor, isRealAdmin, recordCollege, visibleTypes } from '../../../../shared/perm.js';
+import { canArchive, canAudit, canCreate, canEdit, canOpenArchive, canReports, canSee, canSeeDrive, isAdmin, isContributor, isRealAdmin, recordCollege, visibleTypes } from '../../../../shared/perm.js';
 import { applyFilters, authorList, authorNames, byId, fmtDateTime, fullName, indexOf, matchesQuery, nameOf, semesterName, unitLabel, userName } from '../../../../shared/data.js';
 import { AGENDA_OPTIONS, agendaLabel, agendaOf } from '../../../../shared/agenda.js';
 import { activeDelegationFor, delegationStatus, validateDelegation } from '../../../../shared/delegation.js';
 import { keywordLibrary, replaceKeyword } from '../../../../shared/keywords.js';
 import { makeControlNo } from '../../../../shared/letter.js';
 import { EMPLOYEE_REPORTS, REPORTS, buildCustom } from '../../../../shared/reports.js';
-import { splitKeywords, uniqueKeywords, ymd } from '../../../../shared/text.js';
+import { KEYWORDS_MAX, joinKeywords, splitKeywords, uniqueKeywords, ymd } from '../../../../shared/text.js';
 import { validateMaster, validatePasswordChange, validateRecord, validateUser } from '../../../../shared/validate.js';
+import { deleteAt, daysLeft, isExpired } from '../../../../shared/archive.js';
 import { tableFor } from '../../../../shared/columns.js';
 
 let db = makeSampleDb();
@@ -28,7 +29,7 @@ export const preview = { screen: 'normal', conflict: false };
 const newId = (p) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 const plural = (n, w = 'paper') => `${n} ${w}${n === 1 ? '' : 's'}`;
 const deny = (msg = 'You do not have access to this.') => { throw new ApiError(403, msg); };
-const missing = (msg = 'Not found. It may have been deleted, or you may not have access to it.') => { throw new ApiError(404, msg); };
+const missing = (msg = 'Not found. It may have been archived or deleted, or you may not have access to it.') => { throw new ApiError(404, msg); };
 const invalid = (errors) => { throw new ApiError(422, 'Please fix the highlighted fields.', { errors }); };
 const some = (list) => (preview.screen === 'empty' ? [] : list); // the "empty" preview
 const pageOf = (rows, params, fallback = 10) => {
@@ -62,7 +63,7 @@ const personDto = ({ id, name, honorific, college, office, course, active }) => 
 const userDto = (u) => {
   const list = ROLES[u.role].people;
   const p = list && byId(db[list], u.personId);
-  return { id: u.id, name: u.name, email: u.email, role: u.role, baseRole: u.baseRole, college: u.college, personId: u.personId, status: u.status, lastLogin: u.lastLogin, mustChangePassword: !!u.mustChangePassword, actingFor: u.actingFor,
+  return { id: u.id, name: u.name, email: u.email, role: u.role, baseRole: u.baseRole, college: u.college, personId: u.personId, status: u.status, photoUrl: u.photoUrl || null, lastLogin: u.lastLogin, mustChangePassword: !!u.mustChangePassword, actingFor: u.actingFor,
     person: p ? personDto(p) : null, scope: u.role === 'coordinator' ? nameOf(db, 'colleges', u.college, 'abbr') : p ? fullName(p) : '—' };
 };
 const letterDto = (e) => e && { id: e.id, to: e.to, subject: e.subject, sentAt: e.sentAt, status: e.status, error: e.error, controlNo: e.controlNo, recordId: e.recordId };
@@ -71,7 +72,7 @@ function recordDto(u, r, full) {
   const { abstract, driveLink, agendaOverride, ...rest } = r;
   const drive = canSeeDrive(db, u, r);
   return { ...rest, people: authorList(db, r).map(personDto), agendaTag: agendaOf(r), hasDrive: drive && !!driveLink, createdByName: userName(db, r.createdBy), updatedByName: userName(db, r.updatedBy),
-    can: { edit: canEdit(db, u, r), delete: canDelete(db, u, r) },
+    can: { edit: canEdit(db, u, r), archive: canArchive(db, u, r) },
     ...(full ? { abstract, showDrive: drive, driveLink: drive ? driveLink : undefined, agendaCorrectedAt: agendaOverride?.at, moveNotes: (r.moveNotes || []).map((n) => ({ ...n, byName: userName(db, n.by) })) } : {}) };
 }
 const visible = (u) => some(db.records.filter((r) => canSee(db, u, r)));
@@ -192,7 +193,7 @@ function dashboard(u, p) {
     byIndex: db.indexing.map((i) => ({ id: i.id, name: i.name, color: i.color, n: rows.filter((r) => r.type === 'published-journals' && r.indexing === i.id).length })),
     activeColleges: new Set(rows.map((r) => recordCollege(db, r)).filter((id) => id && byId(db.colleges, id)?.active !== false)).size,
     incomplete: isAdmin(u) ? base.filter((r) => r.missing.length).length : 0,
-    activity: ownAudit(u).filter((a) => ['create', 'update', 'move', 'delete'].includes(a.action) && /^[A-Z]{2}-\d+/.test(a.recordId || '')).slice(0, 6)
+    activity: ownAudit(u).filter((a) => ['create', 'update', 'move', 'archive', 'restore', 'delete'].includes(a.action) && /^[A-Z]{2}-\d+/.test(a.recordId || '')).slice(0, 5)
       .map((a) => { const r = db.records.find((x) => x.id === a.recordId); return { id: a.id, ts: a.ts, userName: a.userName, action: a.action, module: a.module, recordTitle: a.recordTitle, link: r ? `/records/${r.type}/${r.id}` : null }; }),
   };
 }
@@ -248,7 +249,9 @@ function buildReport(u, id, p, custom) {
 }
 
 // ─── Maintenance ───────────────────────────────────────────────────────────────
-const usage = (entity, id) => MASTERS[entity].refs.reduce((n, [coll, field, isArray]) => n + db[coll].filter((row) => (isArray ? (row[field] || []).includes(id) : row[field] === id)).length, 0);
+// Archived items still count as users of an entry, so restoring one never points to something that is gone.
+const withArchived = (coll) => [...db[coll], ...db.archive.filter((a) => a.entity === coll).map((a) => a.item)];
+const usage = (entity, id) => MASTERS[entity].refs.reduce((n, [coll, field, isArray]) => n + withArchived(coll).filter((row) => (isArray ? (row[field] || []).includes(id) : row[field] === id)).length, 0);
 const showField = (f, row) => (f.source ? byId(db[f.source], row[f.key])?.[f.show || 'name'] || '—' : row[f.key] || '—');
 function masterRows(entity, q) {
   const cfg = MASTERS[entity] || missing();
@@ -266,15 +269,79 @@ function saveMaster(u, entity, body, id) {
   log(u, { action: old ? 'update' : 'create', module: `Maintenance · ${cfg.title}`, recordId: saved.id, recordTitle: saved[cfg.fields[0].key], summary: old && body.active !== undefined && Object.keys(body).length === 1 ? `${cfg.singular} ${body.active ? 'activated' : 'deactivated'}` : `${cfg.singular} ${old ? 'updated' : 'added'}` });
   return saved;
 }
-function deleteMaster(u, entity, id) {
+
+// ─── Archive ───────────────────────────────────────────────────────────────────
+// db.archive: [{ id, entity, item, archivedAt, archivedBy }]. `entity` is 'records', 'keywords' or a Maintenance list.
+const putAway = (u, entity, item) => { db.archive.unshift({ id: newId('ar'), entity, item, archivedAt: new Date().toISOString(), archivedBy: u.id }); return {}; };
+const archiveTitle = (a) => (a.entity === 'records' ? a.item.title : a.entity === 'keywords' ? a.item.name : a.item[MASTERS[a.entity].fields[0].key]);
+const archiveType = (a) => (a.entity === 'records' ? TYPES[a.item.type].singular : a.entity === 'keywords' ? 'Keyword' : MASTERS[a.entity].singular);
+const archiveModule = (a) => (a.entity === 'records' ? TYPES[a.item.type].label : a.entity === 'keywords' ? 'Keyword Library' : `Maintenance · ${MASTERS[a.entity].title}`);
+function logArchive(u, a, action, summary) {
+  const extra = a.entity === 'records' ? { kind: metaOf(a.item).people, college: recordCollege(db, a.item) } : {};
+  log(u, { action, module: archiveModule(a), recordId: a.entity === 'keywords' ? null : a.item.id, recordTitle: archiveTitle(a), summary, ...extra });
+}
+
+function archiveRecord(u, id) {
+  const r = recordFor(u, id);
+  if (!canArchive(db, u, r)) deny('You cannot archive this paper.');
+  db.records = db.records.filter((x) => x !== r);
+  putAway(u, 'records', r); logArchive(u, db.archive[0], 'archive', 'Record archived');
+  return {};
+}
+function archiveMaster(u, entity, id) {
   const cfg = MASTERS[entity] || missing();
   const item = byId(db[entity], id) || missing();
   const used = usage(entity, id);
-  const label = item[cfg.fields[0].key];
-  if (used) throw new ApiError(409, `“${label}” is used by ${plural(used, 'other record')} and cannot be deleted. Deactivate it instead.`);
+  if (used) throw new ApiError(409, `“${item[cfg.fields[0].key]}” is used by ${plural(used, 'other record')} and cannot be archived. Deactivate it instead.`);
   db[entity] = db[entity].filter((x) => x.id !== id);
-  log(u, { action: 'delete', module: `Maintenance · ${cfg.title}`, recordId: id, recordTitle: label, summary: `${cfg.singular} deleted` });
+  putAway(u, entity, item); logArchive(u, db.archive[0], 'archive', `${cfg.singular} archived`);
   return {};
+}
+// The papers that had the keyword are remembered, so restoring puts it back on them.
+function archiveKeyword(u, name) {
+  const papers = db.records.filter((r) => splitKeywords(r.keywords).some((k) => k.toLowerCase() === name.toLowerCase())).map((r) => r.id);
+  const res = replaceKeyword(db, name, ''); if (res.error) throw new ApiError(422, res.error);
+  db = res.db;
+  putAway(u, 'keywords', { name, papers }); logArchive(u, db.archive[0], 'archive', `Keyword archived (${plural(papers.length)})`);
+  return {};
+}
+
+const canSeeArchived = (u, a) => isAdmin(u) || (a.entity === 'records' && canArchive(db, u, a.item));
+function archiveList(u, p) {
+  if (!canOpenArchive(u)) deny();
+  const mine = some(db.archive).filter((a) => canSeeArchived(u, a));
+  const inGroup = (g) => mine.filter((a) => !g || (a.entity === 'records') === (g === 'papers'));
+  const q = (p.q || '').toLowerCase();
+  const rows = inGroup(p.group).filter((a) => !q || `${archiveTitle(a)} ${archiveType(a)} ${a.item.id || ''}`.toLowerCase().includes(q)).sort((a, b) => b.archivedAt.localeCompare(a.archivedAt));
+  const res = pageOf(rows, p);
+  return { ...res, counts: { all: mine.length, papers: inGroup('papers').length, lists: inGroup('lists').length },
+    rows: res.rows.map((a) => ({ id: a.id, title: archiveTitle(a), type: archiveType(a), code: a.entity === 'records' ? a.item.id : '', archivedAt: a.archivedAt, archivedByName: userName(db, a.archivedBy), deleteAt: deleteAt(a.archivedAt), daysLeft: daysLeft(a.archivedAt) })) };
+}
+function restoreItem(u, id) {
+  const a = canOpenArchive(u) ? byId(db.archive, id) : deny();
+  if (!a || !canSeeArchived(u, a)) missing('This item is no longer in the archive.');
+  if (a.entity === 'records') {
+    db.records.unshift(a.item);
+    db.keywords = uniqueKeywords([...db.keywords, ...splitKeywords(a.item.keywords)]);
+  } else if (a.entity === 'keywords') {
+    const ids = new Set(a.item.papers);
+    db.records.filter((r) => ids.has(r.id)).forEach((r) => { const list = uniqueKeywords([...splitKeywords(r.keywords), a.item.name]); if (list.length <= KEYWORDS_MAX) { r.keywords = joinKeywords(list); r.version += 1; } });
+    db.keywords = uniqueKeywords([...db.keywords, a.item.name]);
+  } else {
+    const errors = Object.values(validateMaster(a.entity, a.item, db, a.item.id)); // the same name may have been added again
+    if (errors.length) throw new ApiError(409, `This cannot be restored. ${errors[0]}`);
+    db[a.entity].unshift(a.item);
+  }
+  db.archive = db.archive.filter((x) => x !== a);
+  logArchive(u, a, 'restore', 'Restored from the archive');
+  return {};
+}
+// The real server runs this once a day. Here it runs before every request.
+function purgeArchive() {
+  const old = db.archive.filter((a) => isExpired(a.archivedAt));
+  if (!old.length) return;
+  db.archive = db.archive.filter((a) => !old.includes(a));
+  old.forEach((a) => logArchive({ name: 'System' }, a, 'delete', 'Deleted automatically after 30 days in the archive'));
 }
 
 // ─── Closing a course ──────────────────────────────────────────────────────────
@@ -347,7 +414,7 @@ const tempPassword = () => { const pick = (s) => s[crypto.getRandomValues(new Ui
 const userRows = (p) => some(db.users).filter((u) => (!p.role || u.role === p.role) && (!p.q || `${u.name} ${u.email}`.toLowerCase().includes(p.q.toLowerCase())));
 function saveUser(u, body, id) {
   const old = id && (byId(db.users, id) || missing());
-  const next = { ...old, ...Object.fromEntries(['name', 'email', 'role', 'college', 'personId', 'status'].filter((k) => body[k] !== undefined).map((k) => [k, body[k]])) };
+  const next = { ...old, ...Object.fromEntries(['name', 'email', 'role', 'college', 'personId', 'status', 'photoUrl'].filter((k) => body[k] !== undefined).map((k) => [k, body[k]])) };
   if (u.actingFor && (next.role === 'admin' || old?.role === 'admin')) throw new ApiError(403, 'A delegate cannot create, edit or deactivate administrator accounts.', { errors: { role: 'A delegate cannot create, edit or deactivate administrator accounts.' } });
   if (old && old.id === u.id && (next.role !== old.role || next.status !== 'active')) invalid({ role: 'You cannot change your own role or deactivate yourself.' });
   const errors = validateUser({ ...next, id }, db);
@@ -386,7 +453,7 @@ function exportSpec(u, { kind, ...p }) {
   if (kind === 'records') {
     if (!canReports(u) || !visibleTypes(u).some((t) => t.id === p.type)) deny();
     const isOffice = TYPES[p.type].unit === 'office';
-    return { title: TYPES[p.type].label, ...tableFor(db, p.type, filterRecords(u, p)),
+    return { title: TYPES[p.type].label, ...tableFor(db, p.type, filterRecords(u, { ...p, kind: p.authorKind })), // `kind` already names the export
       filters: [p.year && `AY ${p.year}`, p.semester && semesterName(db, p.semester), p.unit && (isOffice ? nameOf(db, 'offices', p.unit) : nameOf(db, 'colleges', p.unit, 'abbr')), p.indexing && nameOf(db, 'indexing', p.indexing), p.agenda && agendaLabel(p.agenda), p.sustain && `Sustainability: ${p.sustain}`, p.completeness && `${p.completeness === 'incomplete' ? 'Incomplete' : 'Complete'} papers only`, ...search].filter(Boolean) };
   }
   if (kind === 'repository') {
@@ -441,7 +508,7 @@ const routes = [
   ['POST /records', ({ body }) => createRecord(need(), body)],
   ['GET /records/:id', ({ id }) => recordDetail(need(), id)],
   ['PUT /records/:id', ({ id, body }) => updateRecord(need(), id, body)],
-  ['DELETE /records/:id', ({ id }) => { const u = need(); const r = recordFor(u, id); if (!canDelete(db, u, r)) deny('You cannot delete this paper.'); db.records = db.records.filter((x) => x !== r); logRecord(u, r, 'delete', 'Record deleted'); return {}; }],
+  ['POST /records/:id/archive', ({ id }) => archiveRecord(need(), id)],
   ['PUT /records/:id/agenda', ({ id, body }) => setAgenda(admin(), id, body.override)],
   ['GET /records/:id/letter', ({ id }) => { recordFor(need(), id); return letterOf(db.emails.find((e) => e.recordId === id)); }],
 
@@ -455,7 +522,7 @@ const routes = [
   ['GET /masters/:id', ({ id, params }) => { admin(); const res = pageOf(masterRows(id, params.q), params); return { ...res, rows: res.rows.map((r) => ({ ...r, used: usage(id, r.id) })), all: db[id].length }; }],
   ['POST /masters/:id', ({ id, body }) => saveMaster(admin(), id, body)],
   ['PUT /masters/:id/:sub', ({ id, sub, body }) => saveMaster(admin(), id, body, sub)],
-  ['DELETE /masters/:id/:sub', ({ id, sub }) => deleteMaster(admin(), id, sub)],
+  ['POST /masters/:id/:sub/archive', ({ id, sub }) => archiveMaster(admin(), id, sub)],
 
   ['GET /courses', () => { admin(); return courseList(); }],
   ['GET /courses/:id/linked', ({ id }) => { admin(); return linkedDto(id); }],
@@ -480,15 +547,19 @@ const routes = [
     const d = byId(db.delegations, id) || missing(); if (!d.revokedAt) { d.revokedAt = new Date().toISOString(); const name = userName(db, d.delegateId); log(u, { action: 'delegate-revoke', module: 'Leave Delegation', recordTitle: name, summary: `Revoked ${name}'s administrator access (was ${d.startDate} to ${d.endDate})` }); }
     return delegationDto(d);
   }],
-  ['GET /emails', ({ params }) => { admin(); const res = pageOf(emailRows(params), params); return { ...res, failed: db.emails.filter((e) => e.status === 'failed').length, rows: res.rows.map((e) => ({ ...letterDto(e), deleted: !db.records.some((r) => r.id === e.recordId) })) }; }],
+  ['GET /emails', ({ params }) => { admin(); const res = pageOf(emailRows(params), params); return { ...res, failed: db.emails.filter((e) => e.status === 'failed').length, rows: res.rows.map((e) => ({ ...letterDto(e), gone: db.records.some((r) => r.id === e.recordId) ? '' : withArchived('records').some((r) => r.id === e.recordId) ? 'archived' : 'deleted' })) }; }],
   ['GET /emails/:id', ({ id }) => { admin(); return letterOf(byId(db.emails, id)); }],
   ['POST /emails/:id/resend', ({ id }) => { const u = admin(); const e = byId(db.emails, id) || missing(); Object.assign(e, { status: 'sent', error: undefined, sentAt: new Date().toISOString() }); log(u, { action: 'update', module: 'Email Log', recordId: e.recordId, recordTitle: e.controlNo, summary: `Acknowledgement Letter ${e.controlNo} sent again to ${e.to}` }); return letterDto(e); }],
   ['GET /keywords', () => some(keywordsFor(need()))],
   ['POST /keywords/merge', ({ body }) => {
-    const u = admin(); const res = replaceKeyword(db, body.from, body.to); if (res.error) throw new ApiError(422, res.error);
-    db = res.db; log(u, { action: res.target ? 'update' : 'delete', module: 'Keyword Library', recordTitle: body.from, summary: res.target ? `Keyword “${body.from}” merged into “${res.target}” (${plural(res.changed)})` : `Keyword “${body.from}” removed (${plural(res.changed)})` });
+    const u = admin(); if (!body.to?.trim()) throw new ApiError(422, 'Choose the keyword to use instead.');
+    const res = replaceKeyword(db, body.from, body.to); if (res.error) throw new ApiError(422, res.error);
+    db = res.db; log(u, { action: 'update', module: 'Keyword Library', recordTitle: body.from, summary: `Keyword “${body.from}” merged into “${res.target}” (${plural(res.changed)})` });
     return { target: res.target, changed: res.changed };
   }],
+  ['POST /keywords/archive', ({ body }) => archiveKeyword(admin(), body.name)],
+  ['GET /archive', ({ params }) => archiveList(need(), params)],
+  ['POST /archive/:id/restore', ({ id }) => restoreItem(need(), id)],
   ['GET /audit', ({ params }) => {
     const u = need(); if (!canAudit(u)) deny(); const mine = ownAudit(u);
     return { ...pageOf(auditRows(u, params), params, 20), modules: [...new Set(mine.map((a) => a.module.split(' · ')[0]))].sort(), users: [...new Map(mine.filter((a) => a.userId).map((a) => [a.userId, a.userName]))].map(([value, label]) => ({ value, label })) };
@@ -516,6 +587,7 @@ const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
 export async function handle(method, path, { params = {}, body } = {}) {
   await wait(globalThis.window ? 180 : 0);
+  purgeArchive();
   const frame = ALWAYS.some((p) => path.startsWith(p));
   if (!frame && method === 'GET' && preview.screen === 'loading') await new Promise(() => {}); // until the preview state changes
   if (!frame && preview.screen === 'error') throw new ApiError(0, 'Could not reach the server. Check your connection and try again.');

@@ -7,7 +7,9 @@ import { CONTROL_RE, letterParts, letterText, nextControlNo } from '../shared/le
 import { authorNames, journalTypeText } from '../shared/data.js';
 import { delegationStatus, validateDelegation } from '../shared/delegation.js';
 import { ABSTRACT_MAX_WORDS, ABSTRACT_MIN_WORDS, EMAIL_RE, KEYWORDS_MAX, KEYWORD_MAX_LENGTH, splitKeywords, uniqueKeywords, wordCount } from '../shared/text.js';
-import { validateRecord } from '../shared/validate.js';
+import { handle, signInAs } from '../client/src/api/sample/server.js';
+import { ARCHIVE_DAYS, daysLeft, isExpired } from '../shared/archive.js';
+import { validateRecord, validateUser } from '../shared/validate.js';
 
 const db = makeSeed();
 const ok = (msg) => console.log(`ok  ${msg}`);
@@ -104,6 +106,35 @@ const legacy = db.colleges.filter((c) => c.active === false);
 assert.equal(legacy.length, 1); assert.ok(db.records.filter((r) => r.college === legacy[0].id).length >= 4); ok(`legacy course ${legacy[0].abbr} is deactivated and owns ${db.records.filter((r) => r.college === legacy[0].id).length} papers`);
 assert.ok(db.records.filter((r) => r.college === legacy[0].id && r.type === 'student-research').every((r) => db.courses.find((c) => c.id === r.course)?.college === legacy[0].id)); ok('its student paper has a program of that course');
 assert.ok(!db.users.some((u) => u.role === 'coordinator' && u.college === legacy[0].id)); ok('active courses keep their coordinator login; the legacy one has none');
+
+// Archive: nothing is deleted directly, 30 days to restore, then automatic deletion
+const day = 864e5; const t0 = Date.now(); const since = new Date(t0).toISOString();
+assert.equal(ARCHIVE_DAYS, 30); assert.equal(daysLeft(since, t0), 30); assert.ok(!isExpired(since, t0 + 30 * day - 1)); assert.ok(isExpired(since, t0 + 30 * day)); ok('an archived item expires after exactly 30 days');
+const call = (method, path, options) => handle(method, path, options);
+const refused = (promise, status) => assert.rejects(promise, (e) => e.status === status);
+const total = async () => (await call('GET', '/dashboard', { params: {} })).total;
+signInAs('u-faculty'); await assert.rejects(call('POST', '/records/FR-0001/archive'), (e) => [403, 404].includes(e.status)); await refused(call('GET', '/archive'), 403); ok('contributors cannot archive or open the archive');
+signInAs('u-admin');
+const before = await total();
+await call('POST', '/records/FR-0001/archive');
+assert.equal(await total(), before - 1); await refused(call('GET', '/records/FR-0001'), 404); ok('an archived paper leaves the lists and totals');
+const held = (await call('GET', '/archive', { params: { q: 'FR-0001' } })).rows[0]; assert.equal(held.daysLeft, 30);
+await call('POST', `/archive/${held.id}/restore`); assert.equal(await total(), before); ok('restoring brings the paper back');
+const word = (await call('GET', '/keywords')).find((k) => k.uses > 1 && k.uses < 5); await call('POST', '/keywords/archive', { body: { name: word.name } });
+assert.ok(!(await call('GET', '/keywords')).some((k) => k.name === word.name));
+await call('POST', `/archive/${(await call('GET', '/archive', { params: { q: word.name } })).rows[0].id}/restore`); assert.equal((await call('GET', '/keywords')).find((k) => k.name === word.name).uses, word.uses); ok('restoring a keyword puts it back on its papers');
+signInAs('u-ca'); assert.equal((await call('GET', '/archive', { params: {} })).total, 0); signInAs('u-ce'); assert.ok((await call('GET', '/archive', { params: {} })).rows.every((a) => a.code)); ok('a coordinator sees only archived papers of their own course');
+signInAs('u-admin'); await call('POST', '/records/FR-0001/archive'); const realNow = Date.now; Date.now = () => t0 + 31 * day;
+try { assert.equal((await call('GET', '/archive', { params: {} })).total, 0); assert.equal((await call('GET', '/audit', { params: { action: 'delete' } })).rows[0].userName, 'System'); } finally { Date.now = realNow; }
+await refused(call('POST', `/archive/${held.id}/restore`), 404); signInAs(null); ok('after 30 days archived items are deleted automatically and logged');
+
+// Pictures live in a storage bucket; the data holds text and links only
+assert.ok(!/data:[a-z]+\/[^"]*;base64,/i.test(JSON.stringify(db))); ok('no picture or file is stored inside the data');
+const admin1 = db.users.find((u) => u.role === 'admin');
+const photo = (photoUrl) => validateUser({ ...admin1, photoUrl }, db).photoUrl;
+assert.equal(photo(null), undefined); assert.equal(photo('https://example.supabase.co/storage/v1/object/public/avatars/u1.webp'), undefined);
+['data:image/png;base64,iVBORw0KGgo=', 'http://example.com/a.png', 'javascript:alert(1)', 'photo.png'].forEach((v) => assert.ok(photo(v), v)); ok('a photo is accepted only as an https link');
+
 const todo = db.records.filter((r) => !SAMPLES[r.title]).map((r) => r.id);
 if (todo.length) console.log(`\nTODO  ${todo.length} records still have the short placeholder abstract: ${todo.join(', ')}`);
 console.log('\nAll checks passed.');

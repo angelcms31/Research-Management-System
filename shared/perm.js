@@ -34,10 +34,11 @@ export function canSee(db, u, r) {
 // May this user create this particular paper? (type, their own course, and never employee output for a coordinator)
 export const canCreate = (db, u, r) => canCreateType(u, r.type) && !coordBlocked(u, r) && (u.role === 'admin' || (u.role === 'coordinator' ? inScope(db, u, r) : metaOf(r).people === ROLE_KIND[u.role] && isOwner(u, r)));
 export const canEdit = (db, u, r) => !coordBlocked(u, r) && canCreateType(u, r.type) && (u.role === 'admin' || (u.role === 'coordinator' ? inScope(db, u, r) : isOwner(u, r)));
-export const canDelete = (db, u, r) => !coordBlocked(u, r) && (u.role === 'admin' || (u.role === 'coordinator' && inScope(db, u, r)));
+export const canArchive = (db, u, r) => !coordBlocked(u, r) && (u.role === 'admin' || (u.role === 'coordinator' && inScope(db, u, r)));
 
 export const canReports = (u) => ['admin', 'coordinator', 'auditor'].includes(u.role);
 export const canAudit = (u) => ['admin', 'coordinator', 'auditor'].includes(u.role);
+export const canOpenArchive = (u) => ['admin', 'coordinator'].includes(u.role);
 export const isAdmin = (u) => u.role === 'admin';
 // A delegate acting for the administrator has admin rights, but cannot manage delegations themselves (see store.getUser).
 export const isRealAdmin = (u) => u.role === 'admin' && !u.actingFor;
@@ -57,8 +58,9 @@ export function canRoute(u, path) {
   switch (seg) {
     case 'reports': return canReports(u);
     case 'repository': return !isContributor(u);
+    case 'archive': return canOpenArchive(u);
     case 'maintenance': case 'courses': return isAdmin(u);
-    case 'admin': return sub === 'audit' ? canAudit(u) : sub === 'delegation' ? isRealAdmin(u) : isAdmin(u);
+    case 'admin': return !sub || sub === 'audit' ? canAudit(u) : sub === 'delegation' ? isRealAdmin(u) : isAdmin(u);
     case 'records': return !TYPES[sub] || visibleTypes(u).some((t) => t.id === sub); // detail pages are filtered by canSee
     default: return true;
   }

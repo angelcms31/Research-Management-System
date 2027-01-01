@@ -43,6 +43,16 @@ export function makeSampleDb() {
     const [, , year, seq] = r.controlNo.split('-');
     db.counters[year] = Math.max(db.counters[year] || 0, +seq);
   });
+
+  // A few archived items: two papers and one unused funding agency. One paper is close to its automatic deletion.
+  const daysAgo = (n) => hoursAgo(24 * n + 1);
+  const [a, b] = db.records.filter((r) => r.type === 'faculty-research' && r.college === 'ce');
+  const old = (from, title, controlNo) => ({ ...from, id: `FR-${String(++db.counters.FR).padStart(4, '0')}`, title, controlNo, version: 1, missing: [] });
+  db.archive = [
+    { id: 'ar1', entity: 'records', item: old(a, 'Rainwater Collection for Campus Gardens (duplicate entry)', 'PLM-RMS-2024-900001'), archivedAt: daysAgo(2), archivedBy: 'u-ce' },
+    { id: 'ar2', entity: 'fundingAgencies', item: { id: 'old-agency', name: 'Sample Agency (added by mistake)', active: true }, archivedAt: daysAgo(12), archivedBy: 'u-admin' },
+    { id: 'ar3', entity: 'records', item: old(b || a, 'Footbridge Load Survey (wrong file uploaded)', 'PLM-RMS-2024-900002'), archivedAt: daysAgo(26), archivedBy: 'u-admin' },
+  ];
   return db;
 }
 

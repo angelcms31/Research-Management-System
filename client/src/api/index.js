@@ -18,7 +18,7 @@ export const records = {
   get: (id) => get(`/records/${id}`),
   create: (body) => change('POST', '/records', body),
   update: (id, body) => change('PUT', `/records/${id}`, body), // body.version = the version that was opened
-  remove: (id) => change('DELETE', `/records/${id}`),
+  archive: (id) => change('POST', `/records/${id}/archive`),
   setAgenda: (id, override) => change('PUT', `/records/${id}/agenda`, { override }),
   letter: (id) => get(`/records/${id}/letter`),
 };
@@ -38,7 +38,7 @@ export const masters = {
   list: (entity, params) => get(`/masters/${entity}`, params),
   create: (entity, body) => change('POST', `/masters/${entity}`, body),
   update: (entity, id, body) => change('PUT', `/masters/${entity}/${encodeURIComponent(id)}`, body),
-  remove: (entity, id) => change('DELETE', `/masters/${entity}/${encodeURIComponent(id)}`),
+  archive: (entity, id) => change('POST', `/masters/${entity}/${encodeURIComponent(id)}/archive`),
 };
 
 export const courses = {
@@ -66,7 +66,13 @@ export const emails = {
 };
 export const keywords = {
   list: () => get('/keywords'),
-  merge: (from, to) => change('POST', '/keywords/merge', { from, to }), // an empty `to` removes the keyword
+  merge: (from, to) => change('POST', '/keywords/merge', { from, to }),
+  archive: (name) => change('POST', '/keywords/archive', { name }),
+};
+// Archived items can be restored for 30 days, then the server deletes them.
+export const archive = {
+  list: (params) => get('/archive', params),
+  restore: (id) => change('POST', `/archive/${id}/restore`),
 };
 export const audit = (params) => get('/audit', params);
 export const settings = {
