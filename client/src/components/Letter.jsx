@@ -15,7 +15,7 @@ export default function LetterModal({ recordId, emailId, onClose }) {
   const toast = useToast();
   const q = useQuery(() => (emailId ? emails.get(emailId) : records.letter(recordId)), [emailId, recordId]);
   const m = q.data;
-  const row = (k, v) => <div style={{ display: 'flex', gap: 8, fontSize: 13.5, padding: '2px 0' }}><span style={{ width: 62, color: '#5C6B7A', flexShrink: 0 }}>{k}</span><span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{v}</span></div>;
+  const row = (k, v) => <div style={{ display: 'flex', gap: 8, fontSize: 13.5, padding: '2px 0' }}><span style={{ width: 62, color: 'var(--muted)', flexShrink: 0 }}>{k}</span><span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{v}</span></div>;
   return (
     <Modal isOpen onClose={onClose} title="Acknowledgement Letter" width={760}
       footer={<>
@@ -25,13 +25,13 @@ export default function LetterModal({ recordId, emailId, onClose }) {
       </>}>
       <Async q={q}>{(e) => (
         <>
-          <div style={{ background: '#F7F8FA', border: '1px solid #D9DEE4', borderRadius: 8, padding: '10px 14px', marginBottom: 12 }}>
+          <div style={{ marginBottom: 14 }}>
             {row('From', 'PLM Research Office')}
             {row('To', e.to)}
             {row('Subject', <strong>{e.subject}</strong>)}
             {row('Sent', <>{fmtDateTime(e.sentAt)} <Badge variant={EMAIL_STATUS[e.status].variant} style={{ marginLeft: 6 }}>{EMAIL_STATUS[e.status].label}</Badge></>)}
           </div>
-          <iframe title={`Acknowledgement Letter ${e.controlNo}`} srcDoc={letterHtml(e.letter, seal())} style={{ width: '100%', height: 520, border: '1px solid #D9DEE4', borderRadius: 6, background: '#fff' }} />
+          <iframe title={`Acknowledgement Letter ${e.controlNo}`} srcDoc={letterHtml(e.letter, seal())} style={{ width: '100%', height: 520, border: '1px solid var(--line)', borderRadius: 6, background: 'var(--paper)', colorScheme: 'light' }} />
         </>
       )}</Async>
     </Modal>

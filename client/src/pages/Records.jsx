@@ -1,7 +1,8 @@
 // Research record list (all five types share this screen) + the full-page add/edit form used by Published Journals.
 import React, { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Async, Badge, Btn, ConfirmModal, Drawer, EmptyState, ErrorState, FilterSelect, Icon, IconBtn, IndexBadge, Loading, PageHeader, Pager, SearchInput, Tabs, useToast } from '../components/ui.jsx';
+import { ActionMenu, Async, Badge, Btn, ConfirmModal, Drawer, EmptyState, ErrorState, FilterSelect, Icon, Loading, Pager, SearchInput, Sheet, useToast } from '../components/ui.jsx';
+import PaperTabs from '../components/PaperTabs.jsx';
 import ExportMenu from '../components/ExportMenu.jsx';
 import { ConflictModal, FormFooter, IncompleteNote, RecordFields, useRecordForm } from '../components/RecordForm.jsx';
 import * as api from '../api/index.js';
@@ -13,6 +14,7 @@ import { authorNames, editPath, indexOf, isIncomplete, journalTypeText, nameOf, 
 import { AGENDA_OPTIONS, agendaLabel, agendaOf } from '../../../shared/agenda.js';
 import { fieldLabel } from '../../../shared/validate.js';
 import NotFound from './NotFound.jsx';
+import { ARCHIVE_NOTE } from '../../../shared/archive.js';
 
 const NO_FILTERS = { unit: '', kind: '', indexing: '', funding: '', agenda: '', sustain: '', completeness: '' };
 
@@ -84,19 +86,19 @@ function RecordList({ type }) {
   // The sortable columns, in table order. Phones have no header row, so they get the same choices as a list.
   const sorts = [['title', 'Title'], ['authors', peopleLabel], ['unit', unitName], t.journal && ['indexing', 'Journal Type'], ['agenda', 'Research Agenda'], ['sustain', 'Sustainability'],
     t.funding && ['funded', 'Funding'], t.course && ['n', 'Students (count)'], ['year', 'Year'], ['createdAt', 'Date uploaded']].filter(Boolean);
-  const moreCount = ['kind', 'indexing', 'funding', 'agenda', 'sustain', 'completeness'].filter((k) => f[k]).length;
+  const moreCount = ['kind', 'indexing', 'funding', 'agenda', 'sustain', 'completeness'].filter((k) => f[k]).length + (shared.semester ? 1 : 0);
   const count = all === undefined ? 'Loading…' : isContributor(user) ? `${all} of your own submission${all === 1 ? '' : 's'}` : `${all} record${all === 1 ? '' : 's'} you can access${user.role === 'auditor' ? ' · read-only access' : ''}`;
 
   return (
     <div className="page">
       <div className="sheet">
         <div className="sheet-head">
-          <div><h1>{t.label}</h1><p>{count}</p></div>
-          <div className="sheet-actions">{canReports(user) && <ExportMenu request={{ kind: 'records', ...filters }} />}{canAdd && <Btn icon="plus" to={newPath(type)}>Add {t.singular}</Btn>}</div>
+          <div><h1>{isContributor(user) ? t.label : 'Research Papers'}</h1><p>{count}</p></div>
+          <div className="sheet-actions">{canReports(user) && <ExportMenu request={{ ...filters, authorKind: filters.kind, kind: 'records' }} />}{canAdd && <Btn icon="plus" to={newPath(type)}>Add {t.singular}</Btn>}</div>
         </div>
 
         <div className="sheet-tools" role="search" aria-label={`Filter ${t.label}`}>
-          <Tabs label="Semester" active={shared.semester} onChange={(v) => { setShared({ semester: v }); setPage(1); }} items={[{ id: '', label: 'All semesters' }, ...db.semesters.map((s) => ({ id: s.id, label: s.name }))]} />
+          {!isContributor(user) && <PaperTabs active={type} />}
           <div className="sheet-filters">
             <SearchInput value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Search this list" size={14} style={{ flex: '1 1 190px', minWidth: 170 }} aria-label={`Search ${t.label}`} />
             <FilterSelect label="Academic year" value={shared.year} onChange={(v) => { setShared({ year: v }); setPage(1); }} placeholder="All years" options={db.academicYears.map((y) => y.label)} />
@@ -108,6 +110,7 @@ function RecordList({ type }) {
         </div>
 
         {more && <div id="more-filters" className="more-filters">
+          <FilterSelect label="Semester" value={shared.semester} onChange={(v) => { setShared({ semester: v }); setPage(1); }} placeholder="All semesters" options={db.semesters.map((s) => ({ value: s.id, label: s.name }))} />
           {t.kinds && !isContributor(user) && <FilterSelect label="Author type" value={f.kind} onChange={(v) => upd({ kind: v })} placeholder="All author types" options={AUTHOR_TYPE_FILTER.filter((o) => user.role !== 'coordinator' || o.value !== 'employees')} />}
           {t.journal && <FilterSelect label="Journal type" value={f.indexing} onChange={(v) => upd({ indexing: v })} placeholder="All journal types" options={db.indexing.map((i) => ({ value: i.id, label: i.name }))} />}
           {t.funding && <FilterSelect label="Funding" value={f.funding} onChange={(v) => upd({ funding: v })} placeholder="Any funding" options={[{ value: 'yes', label: 'Funded' }, { value: 'no', label: 'Unfunded' }]} />}
@@ -135,7 +138,7 @@ function RecordList({ type }) {
                 <tr>
                   {sorts.filter(([k]) => k !== 'createdAt').map(([k, label]) => <Th key={k} k={k} label={k === 'n' ? '# Students' : label} cls={k === 'n' ? 'num' : undefined} />)}
                   <Th k="status" label="Status" />
-                  <th style={{ textAlign: 'right' }}>Actions</th>
+                  <th className="act">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -157,11 +160,11 @@ function RecordList({ type }) {
                     <td data-label="Year" style={{ whiteSpace: 'nowrap' }}><div>{r.year}<div className="sub">{semesterName(db, r.semester)}</div></div></td>
                     <td data-label="Status" style={{ whiteSpace: 'nowrap' }}><div><Badge variant={STATUS[r.status].variant}>{STATUS[r.status].label}</Badge><div className="sub">{r.controlNo}</div>{r.hasDrive && <div className="sub"><Icon name="link" size={13} /> Drive linked</div>}</div></td>
                     <td>
-                      <div className="row-actions">
-                        <IconBtn icon="eye" label={`View ${r.id}`} color="var(--text)" to={`/records/${type}/${r.id}`} />
-                        {r.can.edit && <IconBtn icon="edit" label={`Edit ${r.id}`} color="var(--link)" to={editPath(r)} />}
-                        {r.can.delete && <IconBtn icon="trash" label={`Delete ${r.id}`} color="var(--bad)" onClick={() => setDel(r)} />}
-                      </div>
+                      <ActionMenu label={`Actions for ${r.id}`} items={[
+                        { icon: 'eye', label: 'View', to: `/records/${type}/${r.id}` },
+                        r.can.edit && { icon: 'edit', label: 'Edit', to: editPath(r) },
+                        r.can.archive && { icon: 'archive', label: 'Archive', onClick: () => setDel(r) },
+                      ]} />
                     </td>
                   </tr>
                 ))}
@@ -172,14 +175,14 @@ function RecordList({ type }) {
       </div>
       {total > 0 && <Pager total={total} page={list.data.page} pageSize={size} onPage={setPage} onSize={(n) => { setSize(n); setPage(1); }} />}
 
-      <div data-theme="light"><Drawer isOpen={drawerOpen} onClose={closeDrawer} title={editId ? `Edit ${t.singular}` : `Add ${t.singular}`} width={520}>
+      <Drawer isOpen={drawerOpen} onClose={closeDrawer} title={editId ? `Edit ${t.singular}` : `Add ${t.singular}`} width={520}>
         {drawerOpen && (editId ? <EditLoader key={editId} type={type} id={editId}>{(record, reload) => <DrawerForm key={record.version} type={type} record={record} onReload={reload} onClose={closeDrawer} onSaved={afterSave} />}</EditLoader>
           : <DrawerForm type={type} onClose={closeDrawer} onSaved={afterSave} />)}
-      </Drawer></div>
+      </Drawer>
 
-      <ConfirmModal isOpen={!!del} onClose={() => setDel(null)} title="Delete record"
-        message={`Delete “${del?.title}”? This cannot be undone, and the deletion will be recorded in the audit log.`}
-        onConfirm={async () => { await api.records.remove(del.id); toast('Record deleted.', 'success'); }} />
+      <ConfirmModal isOpen={!!del} onClose={() => setDel(null)} title="Archive record" confirmLabel="Archive" danger={false}
+        message={`Archive “${del?.title}”? It will leave every list and report. ${ARCHIVE_NOTE}`}
+        onConfirm={async () => { await api.records.archive(del.id); toast('Record archived.', 'success'); }} />
     </div>
   );
 }
@@ -202,7 +205,7 @@ function DrawerForm({ type, record, onReload, onClose, onSaved }) {
       {record && <IncompleteNote r={record} style={{ marginBottom: 18 }} />}
       <RecordFields type={type} ctl={ctl} />
       {record && <AuditHint rec={record} />}
-      <div style={{ position: 'sticky', bottom: -24, margin: 'auto -24px -24px', padding: '14px 24px', borderTop: '1px solid #D9DEE4', display: 'flex', gap: 8, justifyContent: 'flex-end', background: '#fff' }}>
+      <div style={{ position: 'sticky', bottom: -24, margin: 'auto -24px -24px', padding: '14px 24px', borderTop: '1px solid var(--line)', display: 'flex', gap: 8, justifyContent: 'flex-end', background: 'var(--card)' }}>
         <FormFooter onCancel={onClose} busy={ctl.busy} editing={!!record} />
       </div>
       <ConflictModal ctl={ctl} onReload={onReload} />
@@ -211,9 +214,7 @@ function DrawerForm({ type, record, onReload, onClose, onSaved }) {
 }
 
 const AuditHint = ({ rec }) => (
-  <div style={{ background: '#F7F8FA', border: '1px solid #D9DEE4', borderRadius: 6, padding: '10px 14px', fontSize: 12, color: '#5C6B7A', lineHeight: 1.7, margin: '18px 0 24px' }}>
-    Created by <strong>{rec.createdByName}</strong> · Last edited by <strong>{rec.updatedByName}</strong>
-  </div>
+  <p className="edit-note" style={{ margin: '18px 0 24px' }}>Created by {rec.createdByName} · Last edited by {rec.updatedByName}</p>
 );
 
 // ─── Full-page form (Published Journals): section nav on the left, sticky footer ───
@@ -235,24 +236,23 @@ function PageForm({ type, record, onReload, onCancel, onSaved }) {
   const ctl = useRecordForm(type, record, onSaved);
   const sections = ['1 · Article', '2 · Journal', '3 · Journal Type', '4 · Context', '5 · Document'];
   return (
-    <div className="page" style={{ maxWidth: 1100 }}>
-      <PageHeader title={record ? `Edit ${t.singular}` : `Add ${t.singular}`} subtitle={record ? record.id : 'Fill in the sections below. Fields marked * are required.'} back={{ to: record ? `/records/${type}/${record.id}` : `/records/${type}`, label: record ? 'Back to record' : `Back to ${t.label}` }} />
-      <form onSubmit={(e) => { e.preventDefault(); ctl.submit(); }} noValidate>
-        <div className="page-form">
-          <nav className="hide-sm" aria-label="Form sections" style={{ position: 'sticky', top: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            {sections.map((s) => <a key={s} href={`#sec-${s.slice(0, 1)}`} onClick={(e) => { e.preventDefault(); document.getElementById(`sec-${s.slice(0, 1)}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} style={{ padding: '8px 12px', borderRadius: 6, fontSize: 14, color: '#1F3A93', textDecoration: 'none', fontWeight: 500 }}>{s}</a>)}
-          </nav>
-          <div>
-            {record && <IncompleteNote r={record} style={{ marginBottom: 18 }} />}
-            <RecordFields type={type} ctl={ctl} sectioned />
-            {record && <AuditHint rec={record} />}
+    <div className="page">
+      <Sheet style={{ maxWidth: 1000, margin: '0 auto' }} title={record ? `Edit ${t.singular}` : `Add ${t.singular}`} sub={record ? record.id : 'Fields marked * are required.'} back={{ to: record ? `/records/${type}/${record.id}` : `/records/${type}`, label: record ? 'Back to record' : `Back to ${t.label}` }}>
+        <form onSubmit={(e) => { e.preventDefault(); ctl.submit(); }} noValidate>
+          <div className="sheet-body page-form">
+            <nav className="form-nav hide-sm" aria-label="Form sections">
+              {sections.map((s) => <a key={s} href={`#sec-${s.slice(0, 1)}`} onClick={(e) => { e.preventDefault(); document.getElementById(`sec-${s.slice(0, 1)}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{s}</a>)}
+            </nav>
+            <div style={{ minWidth: 0 }}>
+              {record && <IncompleteNote r={record} style={{ marginBottom: 18 }} />}
+              <RecordFields type={type} ctl={ctl} sectioned />
+              {record && <AuditHint rec={record} />}
+            </div>
           </div>
-        </div>
-        <div className="form-footer" style={{ position: 'sticky', bottom: 0, margin: '24px -28px -48px', padding: '14px 28px', borderTop: '1px solid #D9DEE4', background: '#fff', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <FormFooter onCancel={onCancel} busy={ctl.busy} editing={!!record} />
-        </div>
-        <ConflictModal ctl={ctl} onReload={onReload} />
-      </form>
+          <div className="form-footer"><FormFooter onCancel={onCancel} busy={ctl.busy} editing={!!record} /></div>
+          <ConflictModal ctl={ctl} onReload={onReload} />
+        </form>
+      </Sheet>
     </div>
   );
 }

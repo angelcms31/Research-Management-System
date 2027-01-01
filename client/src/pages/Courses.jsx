@@ -3,7 +3,7 @@
 // Merge = everything goes to one active course. Split = each item can go somewhere different. Both end in a preview + confirm step.
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Async, Badge, Btn, Card, CardTitle, ConfirmModal, EmptyState, FilterSelect, FormField, Modal, PageHeader, Select, useToast } from '../components/ui.jsx';
+import { ADMIN_BACK, ActionMenu, Alert, Async, Badge, Btn, Card, CardTitle, ConfirmModal, EmptyState, FilterSelect, FormField, Modal, Select, Sheet, Tabs, useToast } from '../components/ui.jsx';
 import { courses, masters } from '../api/index.js';
 import { useAction, useLookups, useQuery } from '../api/hooks.jsx';
 import { PROGRAM, TYPES, UNIT } from '../../../shared/schema.js';
@@ -15,7 +15,7 @@ const GROUPS = [
 const LABEL = Object.fromEntries(GROUPS.map(([k, label]) => [k, label]));
 const linkedCount = (c) => GROUPS.reduce((n, [k]) => n + c.counts[k], 0);
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-const box = { border: '1px solid #D9DEE4', borderRadius: 8 };
+const box = { border: '1px solid var(--line)', borderRadius: 'var(--radius-field)' };
 
 export default function Courses() {
   const toast = useToast();
@@ -35,38 +35,37 @@ export default function Courses() {
 
   return (
     <div className="page">
-      <PageHeader title={UNIT.many} subtitle={`Deactivate a ${UNIT.lower}, then merge or split its papers, people, programs and offices into active ${UNIT.lowerMany}. Every change is previewed first.`} />
-
-      <div className="filter-bar">
-        <FilterSelect value={show} onChange={setShow} placeholder={`All ${UNIT.lowerMany}`} options={[{ value: 'on', label: 'Active only' }, { value: 'off', label: 'Deactivated only' }]} />
-        {q.data && <span style={{ marginLeft: 'auto', fontSize: 13, color: '#5C6B7A' }}>{all.length - deactivated.length} active · {deactivated.length} deactivated</span>}
-      </div>
-
-      <Card pad={false} style={{ overflow: 'hidden', marginBottom: 20 }}>
+      <Sheet back={ADMIN_BACK} title={UNIT.many} sub={`Deactivate a ${UNIT.lower}, then merge or split what is linked to it. Every change is previewed first.`}
+        tools={<>
+          <FilterSelect value={show} onChange={setShow} placeholder={`All ${UNIT.lowerMany}`} options={[{ value: 'on', label: 'Active only' }, { value: 'off', label: 'Deactivated only' }]} />
+          {q.data && <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--muted)' }}>{all.length - deactivated.length} active · {deactivated.length} deactivated</span>}
+        </>}>
         <Async q={q}>{() => (list.length === 0 ? <EmptyState icon="layers" title={`No ${UNIT.lowerMany} to show`} desc={show ? 'Choose another filter.' : `Add a ${UNIT.lower} in Maintenance.`} /> : <>
-          <div className="tbl-wrap"><table className="tbl">
-            <caption style={{ position: 'absolute', left: -9999 }}>{UNIT.many}</caption>
-            <thead><tr><th>Code</th><th>{UNIT.one}</th><th>Status</th><th className="num">Papers</th><th className="num">Via office</th><th style={{ textAlign: 'right' }}>Actions</th></tr></thead>
+          <div className="tbl-wrap" tabIndex={0} role="region" aria-label={`${UNIT.many} table`}><table className="tbl cards">
+            <caption className="sr-only">{UNIT.many}</caption>
+            <thead><tr><th>Code</th><th>{UNIT.one}</th><th>Status</th><th className="num">Papers</th><th className="num">Via office</th><th className="act">Actions</th></tr></thead>
             <tbody>{list.map((c) => {
               const off = c.active === false;
               return (
-                <tr key={c.id} style={off ? { opacity: 0.85 } : undefined}>
-                  <td style={{ fontWeight: 600 }}>{c.abbr}</td>
-                  <td style={{ minWidth: 200 }}>{c.name}</td>
-                  <td><Badge variant={off ? 'muted' : 'success'}>{off ? 'Deactivated' : 'Active'}</Badge></td>
-                  <td className="num">{c.counts.papers}</td>
-                  <td className="num" style={{ color: '#5C6B7A' }}>{c.counts.viaOffice || '—'}</td>
-                  <td><div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-                    {off && linkedCount(c) > 0 && <><Btn size="sm" icon="layers" onClick={() => open(c, 'merge')}>Merge</Btn><Btn size="sm" variant="secondary" icon="sliders" onClick={() => open(c, 'split')}>Split</Btn></>}
-                    <Btn size="sm" variant="ghost" icon={off ? 'check' : 'lock'} onClick={() => setToggle(c)}>{off ? 'Reactivate' : 'Deactivate'}</Btn>
-                  </div></td>
+                <tr key={c.id} className={off ? 'off' : undefined}>
+                  <td className="beside-btn" style={{ fontWeight: 700 }}>{c.abbr}</td>
+                  <td data-label={UNIT.one} style={{ minWidth: 200 }}>{c.name}</td>
+                  <td data-label="Status"><Badge variant={off ? 'error' : 'success'}>{off ? 'Deactivated' : 'Active'}</Badge></td>
+                  <td data-label="Papers" className="num">{c.counts.papers}</td>
+                  <td data-label="Via office" className="num">{c.counts.viaOffice || '—'}</td>
+                  <td>{off ? (
+                    <ActionMenu label={`Actions for ${c.abbr}`} items={[
+                      linkedCount(c) > 0 && { icon: 'layers', label: 'Merge', onClick: () => open(c, 'merge') },
+                      linkedCount(c) > 0 && { icon: 'sliders', label: 'Split', onClick: () => open(c, 'split') },
+                      { icon: 'check', label: 'Reactivate', onClick: () => setToggle(c) },
+                    ]} />
+                  ) : <div className="row-actions"><button type="button" className="act-btn" aria-label={`Deactivate ${c.abbr}`} onClick={() => setToggle(c)}>Deactivate</button></div>}</td>
                 </tr>);
             })}</tbody></table></div>
-          <div style={{ padding: '10px 18px', fontSize: 12.5, color: '#5C6B7A', borderTop: '1px solid #F0F2F4' }}>“Papers” are classified by {UNIT.lower}. “Via office” counts Employee Research of an attached office; it follows its office.</div>
+          <p className="sheet-note" style={{ borderTop: '1px solid var(--line)' }}>“Via office” counts Employee Research of an attached office; it follows its office.</p>
         </>)}</Async>
-      </Card>
+      </Sheet>
 
-      {q.data && deactivated.length === 0 && <Card pad={false}><EmptyState icon="layers" title={`No deactivated ${UNIT.lowerMany}`} desc={`Deactivate a ${UNIT.lower} above to move what is linked to it.`} /></Card>}
       {deactivated.map((c) => <Deactivated key={c.id} course={c} onOpen={open} />)}
 
       {dlg && <ReassignModal key={`${dlg.course.id}-${dlg.mode}`} course={dlg.course} mode={dlg.mode} onClose={() => setDlg(null)} />}
@@ -81,25 +80,20 @@ function Deactivated({ course: c, onOpen }) {
   const q = useQuery(() => courses.linked(c.id), [c.id]);
   const total = linkedCount(c);
   return (
-    <Card style={{ marginBottom: 16 }}>
-      <CardTitle title={`${c.abbr} — ${c.name}`} sub={`Deactivated · ${total ? 'still has linked items' : 'nothing is linked to it'}`}
+    <Card style={{ marginTop: 16 }}>
+      <CardTitle title={`${c.abbr} — ${c.name}`} sub={`Deactivated. ${total ? `Still linked: ${GROUPS.filter(([k]) => c.counts[k]).map(([k, , one]) => plural(c.counts[k], one).replace('facultys', 'faculty')).join(', ')}.` : 'Nothing is linked to it.'}`}
         right={total > 0 && <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><Btn size="sm" icon="layers" onClick={() => onOpen(c, 'merge')}>Merge all…</Btn><Btn size="sm" variant="secondary" icon="sliders" onClick={() => onOpen(c, 'split')}>Split…</Btn></span>} />
-      {total === 0 ? <p style={{ fontSize: 14, color: '#5C6B7A' }}>Everything has been moved out of this {UNIT.lower}.</p> : <>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
-          {GROUPS.map(([k, label]) => <span key={k} style={{ ...box, background: '#F7F8FA', padding: '5px 12px', fontSize: 13 }}>{label}: <strong>{c.counts[k]}</strong></span>)}
-        </div>
-        {c.counts.papers > 0 && <Async q={q} rows={4}>{({ papers }) => (
-          <div className="tbl-wrap" style={{ maxHeight: 300, overflowY: 'auto' }}><table className="tbl">
-            <thead><tr><th>ID</th><th>Title</th><th>Type</th><th>Authors</th><th>{PROGRAM}</th></tr></thead>
+      {c.counts.papers > 0 && <Async q={q} rows={4}>{({ papers }) => (
+          <div className="tbl-wrap" tabIndex={0} role="region" aria-label={`Papers of ${c.abbr}`} style={{ maxHeight: 300, overflowY: 'auto', margin: '0 -22px -20px', borderRadius: '0 0 var(--radius-card) var(--radius-card)' }}><table className="tbl cards">
+            <thead><tr><th>Title</th><th>ID</th><th>Type</th><th>Authors</th><th>{PROGRAM}</th></tr></thead>
             <tbody>{papers.map((r) => (
               <tr key={r.id}>
-                <td style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{r.id}</td>
-                <td style={{ maxWidth: 360 }}><Link to={`/records/${r.type}/${r.id}`} className="clip" style={{ display: 'block', color: '#1F2933', textDecoration: 'none', fontWeight: 500 }}>{r.name}</Link></td>
-                <td><Badge color={TYPES[r.type].color}>{TYPES[r.type].singular}</Badge></td>
-                <td style={{ fontSize: 13, color: '#5C6B7A', maxWidth: 220 }}><span className="clip" style={{ display: 'block', maxWidth: 220 }}>{r.authors}</span></td>
-                <td style={{ fontSize: 13 }}>{r.programCode || '—'}</td>
+                <td style={{ maxWidth: 380 }}><Link to={`/records/${r.type}/${r.id}`} className="title-link">{r.name}</Link></td>
+                <td data-label="ID" style={{ whiteSpace: 'nowrap' }}>{r.id}</td>
+                <td data-label="Type">{TYPES[r.type].singular}</td>
+                <td data-label="Authors">{r.authors}</td>
+                <td data-label={PROGRAM}>{r.programCode || '—'}</td>
               </tr>))}</tbody></table></div>)}</Async>}
-      </>}
     </Card>
   );
 }
@@ -177,7 +171,7 @@ function Reassign({ linked, course, mode, onClose }) {
       {err && <Alert style={{ marginBottom: 14 }}>{err}</Alert>}
 
       {!plan && mode === 'merge' && <>
-        <p style={{ fontSize: 14, color: '#5C6B7A', lineHeight: 1.55, marginBottom: 14 }}>Merge moves <strong>everything</strong> linked to {course.abbr} into one active {UNIT.lower}: {groups.map(([k, , one]) => plural(linked[k].length, one).replace('facultys', 'faculty')).join(', ')}. Each paper keeps a note of where it came from.</p>
+        <p style={{ fontSize: 14, color: 'var(--muted)', lineHeight: 1.55, marginBottom: 14 }}>Merge moves <strong>everything</strong> linked to {course.abbr} into one active {UNIT.lower}: {groups.map(([k, , one]) => plural(linked[k].length, one).replace('facultys', 'faculty')).join(', ')}. Each paper keeps a note of where it came from.</p>
         <div className="form-grid">
           <FormField label={`Receiving ${UNIT.lower}`} required>{courseSelect(merge.college, (v) => setMerge({ ...merge, college: v, program: '' }), `Receiving ${UNIT.lower}`)}</FormField>
           {linked.coordinators.length > 0 && <FormField label={`Coordinator account${linked.coordinators.length === 1 ? '' : 's'}`} required hint={linked.coordinators.map((c) => c.sub).join(', ')}><Select value={merge.coordinators} onChange={(v) => setMerge({ ...merge, coordinators: v })} placeholder="Choose what happens" options={[{ value: DEACTIVATE, label: 'Deactivate the account' }, { value: 'move', label: `Move to the receiving ${UNIT.lower}` }]} /></FormField>}
@@ -187,12 +181,9 @@ function Reassign({ linked, course, mode, onClose }) {
       </>}
 
       {!plan && mode === 'split' && <>
-        <p style={{ fontSize: 14, color: '#5C6B7A', lineHeight: 1.55, marginBottom: 12 }}>Choose where each item goes, one list at a time. Items left blank stay in {course.abbr}. If a program moves, its students and papers can keep it.</p>
-        <div role="group" aria-label="What to move" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
-          {groups.map(([k, label]) => {
-            const done = Object.values(assign[k] || {}).filter((a) => a.to).length;
-            return <button key={k} type="button" className="btn" aria-pressed={tab === k} onClick={() => setTab(k)} style={{ padding: '6px 12px', borderRadius: 6, fontSize: 13, cursor: 'pointer', border: `1.5px solid ${tab === k ? '#1F3A93' : '#D9DEE4'}`, background: tab === k ? '#E9EDF7' : '#fff', color: tab === k ? '#1F3A93' : '#1F2933', fontWeight: tab === k ? 600 : 400 }}>{label} ({done}/{linked[k].length})</button>;
-          })}
+        <p style={{ fontSize: 14, color: 'var(--muted)', lineHeight: 1.55, marginBottom: 12 }}>Choose where each item goes, one list at a time. Items left blank stay in {course.abbr}. If a program moves, its students and papers can keep it.</p>
+        <div style={{ marginBottom: 12 }}>
+          <Tabs label="What to move" active={tab} onChange={setTab} items={groups.map(([k, label]) => ({ id: k, label, count: `${Object.values(assign[k] || {}).filter((a) => a.to).length}/${linked[k].length}` }))} />
         </div>
         <SplitList key={tab} group={tab} items={linked[tab]} value={assign[tab] || {}} onChange={(v) => setAssign((a) => ({ ...a, [tab]: v }))} {...{ courseSelect, programsOf, keeps }} more={extra(tab)} />
       </>}
@@ -203,18 +194,16 @@ function Reassign({ linked, course, mode, onClose }) {
           <thead><tr><th>Item</th><th>Goes to</th></tr></thead>
           {GROUPS.map(([k, label]) => { const items = plan.items.filter((i) => i.group === k); return items.length > 0 && (
             <tbody key={k}>
-              <tr><th colSpan={2} scope="rowgroup" style={{ background: '#F7F8FA', textAlign: 'left' }}>{label} ({items.length})</th></tr>
-              {items.map((i) => <tr key={i.id}><td style={{ maxWidth: 380 }}><div className="clip" style={{ maxWidth: 380, fontWeight: 500 }} title={i.name}>{i.name}</div><div style={{ fontSize: 12, color: '#5C6B7A' }}>{i.sub}</div></td><td style={{ fontSize: 13, fontWeight: 600, color: i.to ? '#1F3A93' : '#7A5110' }}>{i.to || i.note}</td></tr>)}
+              <tr><th colSpan={2} scope="rowgroup" style={{ background: 'var(--soft)', textAlign: 'left' }}>{label} ({items.length})</th></tr>
+              {items.map((i) => <tr key={i.id}><td style={{ maxWidth: 380 }}><div className="clip" style={{ maxWidth: 380, fontWeight: 500 }} title={i.name}>{i.name}</div><div style={{ fontSize: 13, color: 'var(--muted)' }}>{i.sub}</div></td><td style={{ fontSize: 13, fontWeight: 600, color: i.to ? 'var(--text)' : 'var(--warn)' }}>{i.to || i.note}</td></tr>)}
             </tbody>); })}
         </table></div>
         {plan.counts.length > 0 && <>
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#1F3A93', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 6 }}>Papers after the change</div>
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
-            {plan.counts.map((c) => <div key={c.abbr} style={{ ...box, background: '#F7F8FA', padding: '8px 14px', fontSize: 13.5 }}><strong>{c.abbr}</strong>: {c.before} → <strong style={{ color: c.after < c.before ? '#9B1B1B' : '#2E7D4F' }}>{c.after}</strong></div>)}
-          </div>
+          <h4 style={{ fontSize: 15, fontWeight: 800, marginBottom: 4 }}>Papers after the change</h4>
+          <p style={{ display: 'flex', gap: '4px 24px', flexWrap: 'wrap', marginBottom: 12, fontSize: 14 }}>{plan.counts.map((c) => <span key={c.abbr}>{c.abbr}: {c.before} → <strong>{c.after}</strong></span>)}</p>
         </>}
-        {left.length > 0 && <Alert tone="warning" style={{ marginBottom: 12 }}>Still linked to {course.abbr} afterwards: {left.map(([k]) => `${LABEL[k].toLowerCase()} (${plan.left[k]})`).join(', ')}.</Alert>}
-        <p style={{ fontSize: 13, color: '#5C6B7A', lineHeight: 1.55 }}>Each moved paper gets a history note (“Moved from {course.abbr}” with today’s date) and an audit-log entry. The dashboard and reports update straight away.</p>
+        {left.length > 0 && <Alert tone="warning" title={`Still linked to ${course.abbr} afterwards:`} style={{ marginBottom: 12 }}>{left.map(([k]) => `${LABEL[k].toLowerCase()} (${plan.left[k]})`).join(', ')}.</Alert>}
+        <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.55 }}>Each moved paper gets a history note (“Moved from {course.abbr}” with today’s date) and an audit-log entry. The dashboard and reports update straight away.</p>
       </>}
     </Modal>
   );
@@ -228,7 +217,7 @@ function SplitList({ group, items, value, onChange, courseSelect, programsOf, ke
   const setRow = (id, patch) => onChange({ ...value, [id]: { to: '', program: '', ...value[id], ...patch } });
   const programSelect = (to, v, set, label, keep) => <Select aria-label={label} value={v} disabled={!to} onChange={set} placeholder={!to ? '—' : keep ? 'Keep its program' : `Choose ${PROGRAM.toLowerCase()}`} options={to ? programsOf(to) : []} />;
   return <>
-    <div style={{ ...box, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', background: '#F7F8FA', padding: '10px 12px', marginBottom: 12 }}>
+    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 14 }}>
       <div style={{ flex: '1 1 220px' }}><FormField label={`Move ${picked.length} selected to`}>{courseSelect(bulk.to, (v) => setBulk({ to: v, program: '' }), 'Move selected to', more)}</FormField></div>
       {withProgram && <div style={{ flex: '1 1 200px' }}><FormField label={PROGRAM}>{programSelect(bulk.to, bulk.program, (v) => setBulk({ ...bulk, program: v }), `${PROGRAM} for selected`)}</FormField></div>}
       <Btn variant="secondary" disabled={!picked.length || !bulk.to} onClick={() => onChange({ ...value, ...Object.fromEntries(picked.map((id) => [id, { ...bulk }])) })}>Apply to selected</Btn>
@@ -238,9 +227,9 @@ function SplitList({ group, items, value, onChange, courseSelect, programsOf, ke
       <tbody>{items.map((i) => { const v = value[i.id] || {}; return (
         <tr key={i.id}>
           <td><input type="checkbox" aria-label={`Select ${i.name}`} checked={picked.includes(i.id)} onChange={() => setPicked((p) => (p.includes(i.id) ? p.filter((x) => x !== i.id) : [...p, i.id]))} /></td>
-          <td style={{ maxWidth: 300 }}><div className="clip" style={{ maxWidth: 300, fontWeight: 500 }} title={i.name}>{i.name}</div><div style={{ fontSize: 12, color: '#5C6B7A' }}>{[i.sub, i.programCode].filter(Boolean).join(' · ')}</div></td>
+          <td style={{ maxWidth: 300 }}><div className="clip" style={{ maxWidth: 300, fontWeight: 500 }} title={i.name}>{i.name}</div><div style={{ fontSize: 13, color: 'var(--muted)' }}>{[i.sub, i.programCode].filter(Boolean).join(' · ')}</div></td>
           <td>{courseSelect(v.to || '', (to) => setRow(i.id, { to, program: '' }), `Move ${i.name} to`, more)}</td>
-          {withProgram && <td>{i.needsProgram ? programSelect(v.to, v.program || '', (program) => setRow(i.id, { program }), `${PROGRAM} for ${i.name}`, v.to && keeps(i, v.to)) : <span style={{ color: '#6B7280', fontSize: 13 }}>not needed</span>}</td>}
+          {withProgram && <td>{i.needsProgram ? programSelect(v.to, v.program || '', (program) => setRow(i.id, { program }), `${PROGRAM} for ${i.name}`, v.to && keeps(i, v.to)) : <span style={{ color: 'var(--muted)', fontSize: 13 }}>not needed</span>}</td>}
         </tr>); })}</tbody></table></div>
   </>;
 }

@@ -1,61 +1,76 @@
-// App shell: teal sidebar (profile, menu, log out) and top bar (PLM seal, search, light/dark switch, notifications).
-import React, { useEffect, useRef, useState } from 'react';
-import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { ErrorState, Icon, Loading, useToast } from './ui.jsx';
+// App shell: teal sidebar (profile, menu, log out) and top bar (PLM seal, light/dark switch, notifications).
+import React, { Suspense, useEffect, useRef, useState } from 'react';
+import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
+import { ConfirmModal, ErrorState, Icon, Loading, useToast } from './ui.jsx';
 import ThemeSwitch from './ThemeSwitch.jsx';
 import * as api from '../api/index.js';
 import { LookupProvider, useAuth, useQuery } from '../api/hooks.jsx';
 import { useMenu } from '../lib/hooks.js';
-import { ROLES, TYPES, UNIT } from '../../../shared/schema.js';
-import { canAudit, canReports, canRoute, isAdmin, isContributor, visibleTypes } from '../../../shared/perm.js';
+import { TYPES } from '../../../shared/schema.js';
+import { canAudit, canReports, canRoute, isContributor, visibleTypes } from '../../../shared/perm.js';
 import { fmtDate, timeAgo } from '../../../shared/data.js';
 
 const signOut = (reason) => api.auth.logout(reason);
 
 // Screens already in the new design. The others keep their old look (always light) until the design is approved.
-const NEW_DESIGN = /^\/(dashboard|records\/[^/]+)\/?$/;
 
-// Faculty / Student / Employee only submit their own research and follow its status: no reports, repository or admin.
+// Few items on purpose: paper types and the search of all papers are tabs inside Research Papers, and the screens that are
+// rarely opened are listed on the Administration page. Contributors only submit their own papers, one item per paper type.
 const NAV = (u) => {
-  const types = visibleTypes(u).map((t) => ({ to: `/records/${t.id}`, label: t.label, icon: t.icon }));
-  if (isContributor(u)) return [{ to: '/dashboard', label: 'My Submissions', icon: 'grid' }, ...types];
+  const types = visibleTypes(u);
+  if (isContributor(u)) return [{ to: '/dashboard', label: 'My Submissions', icon: 'grid' }, ...types.map((t) => ({ to: `/records/${t.id}`, label: t.label, icon: t.icon }))];
   return [
     { to: '/dashboard', label: 'Dashboard', icon: 'grid' },
-    ...types,
-    canReports(u) && { to: '/reports', label: 'Reports & Analytics', icon: 'bar-chart' },
-    { to: '/repository', label: 'Repository Search', icon: 'search' },
-    isAdmin(u) && { to: '/maintenance', label: 'Maintenance', icon: 'settings' },
-    isAdmin(u) && { to: '/courses', label: UNIT.many, icon: 'layers' },
-    (canAudit(u) || isAdmin(u)) && { to: isAdmin(u) ? '/admin' : '/admin/audit', match: '/admin', label: 'Administration', icon: 'shield' },
+    { to: `/records/${types[0].id}`, match: ['/records', '/repository'], label: 'Research Papers', icon: 'file-text' },
+    canReports(u) && { to: '/reports', label: 'Reports', icon: 'bar-chart' },
+    canRoute(u, '/archive')
+      ? { to: '/admin', match: ['/admin', '/archive', '/maintenance', '/courses'], label: 'Administration', icon: 'shield' }
+      : canAudit(u) && { to: '/admin/audit', label: 'Audit Log', icon: 'shield' }, // viewers can open nothing else there
   ].filter(Boolean);
 };
 
-const initials = (name) => name.replace(/^(Dr|Prof|Atty|Engr|Mr|Ms|Mrs|Ar)\.\s*/, '').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+const plainName = (name) => name.replace(/^(Dr|Prof|Atty|Engr|Mr|Ms|Mrs|Ar)\.\s*/, '');
+const initials = (name) => plainName(name).split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+
+// Two short lines beside the photo: who is signed in, and as what. The full details are on the Profile page.
+const whoAmI = (u) => {
+  if (u.actingFor) return [plainName(u.name), 'Acting as delegate'];
+  return { admin: ['Admin', 'Research Office'], coordinator: ['Coordinator', u.scope], auditor: ['Viewer', 'Read-only access'] }[u.role]
+    || [plainName(u.name), { faculty: 'Faculty', student: 'Student', employee: 'Employee' }[u.role]];
+};
+
+// The photo is a link to the storage bucket. Without one, or when it cannot be opened, the initials show.
+export function Photo({ user }) {
+  const [failed, setFailed] = useState(false);
+  return user.photoUrl && !failed ? <img src={user.photoUrl} alt="" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : initials(user.name);
+}
 
 function Sidebar({ user, open, onClose }) {
   const { pathname } = useLocation();
+  const [name, role] = whoAmI(user);
+  const [leaving, setLeaving] = useState(false);
+  const item = (it) => {
+    const active = (it.match || [it.to]).some((base) => pathname === base || pathname.startsWith(`${base}/`));
+    return <Link key={it.to} to={it.to} onClick={onClose} className={active ? 'active' : undefined} aria-current={active ? 'page' : undefined}><Icon name={it.icon} size={19} strokeWidth={active ? 2.2 : 1.9} /><span>{it.label}</span></Link>;
+  };
   return (
+    <>
     <aside className={`sidebar${open ? ' open' : ''}`} aria-label="Main menu">
       <button type="button" className="icon-btn side-close" aria-label="Close menu" onClick={onClose}><Icon name="x" size={20} /></button>
       <div className="profile">
-        <div className="avatar" aria-hidden="true">{user.photo ? <img src={user.photo} alt="" /> : initials(user.name)}</div>
-        <div className="profile-name">{user.name}</div>
-        <div className="profile-line">{user.email}</div>
-        <div className="profile-line">{ROLES[user.role].label}</div>
-        {user.actingFor && <div className="profile-delegate">Acting as delegate</div>}
+        <div className="avatar" aria-hidden="true"><Photo key={user.photoUrl} user={user} /></div>
+        <div><div className="profile-name">{name}</div><div className="profile-line">{role}</div></div>
       </div>
       <nav className="nav" aria-label="Screens">
-        {NAV(user).map((it) => {
-          const base = it.match || it.to;
-          const active = pathname === base || pathname.startsWith(`${base}/`);
-          return <Link key={it.to} to={it.to} onClick={onClose} className={active ? 'active' : undefined} aria-current={active ? 'page' : undefined}><Icon name={it.icon} size={19} strokeWidth={active ? 2.2 : 1.9} /><span>{it.label}</span></Link>;
-        })}
+        {NAV(user).map(item)}
       </nav>
+      <nav className="nav nav-foot" aria-label="Account">{item({ to: '/profile', label: 'Profile', icon: 'user' })}</nav>
       <div className="side-foot">
-        <div className="side-links"><Link to="/change-password">Change password</Link><Link to="/privacy">Privacy</Link></div>
-        <button type="button" className="logout" onClick={() => signOut()}><Icon name="logout" size={19} strokeWidth={2} />Log out</button>
+        <button type="button" className="logout" onClick={() => setLeaving(true)}><Icon name="logout" size={19} strokeWidth={2} />Log out</button>
       </div>
     </aside>
+    <ConfirmModal isOpen={leaving} onClose={() => setLeaving(false)} onConfirm={() => signOut()} title="Log out" confirmLabel="Log out" danger={false} message="Do you want to log out? Anything you have not saved will be lost." />
+    </>
   );
 }
 
@@ -99,26 +114,6 @@ function Bell({ user }) {
         </div>
       )}
     </div>
-  );
-}
-
-// People with repository access search every paper they may see. Contributors search only their own papers (My Submissions).
-function TopSearch({ user }) {
-  const own = isContributor(user);
-  const navigate = useNavigate();
-  const toast = useToast();
-  const [q, setQ] = useState('');
-  const submit = (e) => {
-    e.preventDefault();
-    if (!q.trim()) { toast('Type a title, author or keyword to search.', 'info'); return; }
-    navigate(`${own ? '/dashboard' : '/repository'}?q=${encodeURIComponent(q.trim())}`);
-    setQ('');
-  };
-  return (
-    <form onSubmit={submit} className="top-search" role="search" aria-label={own ? 'My papers' : 'Repository'}>
-      <input className="field" value={q} onChange={(e) => setQ(e.target.value)} placeholder={own ? 'Search my papers' : 'Search all papers'} aria-label={own ? 'Search my papers' : 'Search all papers'} />
-      <button type="submit" aria-label="Search"><Icon name="search" size={19} strokeWidth={2.2} /></button>
-    </form>
   );
 }
 
@@ -167,7 +162,6 @@ export default function Shell() {
   if (lookups.error) return <Whole><ErrorState error={lookups.error} onRetry={lookups.reload} /></Whole>;
   if (!lookups.data) return <Whole><Loading rows={4} /></Whole>;
 
-  const legacy = !NEW_DESIGN.test(pathname);
   return (
     <div className="shell">
       <Sidebar user={user} open={menuOpen} onClose={() => setMenuOpen(false)} />
@@ -175,17 +169,16 @@ export default function Shell() {
       <div className="main-col">
         <header className="topbar">
           <button ref={menuBtn} type="button" className="icon-btn hamburger" onClick={() => setMenuOpen(true)} aria-label="Open menu" aria-expanded={menuOpen}><Icon name="menu" size={23} /></button>
-          <Link to="/dashboard" className="brand" aria-label="PLM Research Management System, home"><img src="./plm-seal.png" alt="" /><span className="brand-text">Research Management System<small>Pamantasan ng Lungsod ng Maynila</small></span></Link>
-          <TopSearch key={user.id} user={user} />
+          <Link to="/dashboard" className="brand" aria-label="PLM Research Management System, home"><img src="./plm-seal.webp" alt="" /><span className="brand-text">Research Management System<small>Pamantasan ng Lungsod ng Maynila</small></span></Link>
           <ThemeSwitch />
           <Bell key={`bell-${user.id}`} user={user} />
         </header>
         {user.actingFor && (
-          <div role="status" style={{ background: 'var(--soft)', padding: '10px 28px', fontSize: 14, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
-            <Icon name="key" size={16} color="var(--warn)" /><span><strong>Acting as delegate</strong> for {user.actingFor.name}: administrator access until the end of {fmtDate(user.actingFor.until)}. Your actions are recorded in the audit log.</span>
+          <div role="status" style={{ background: 'var(--card)', borderTop: '1px solid var(--line)', padding: '10px 28px', fontSize: 14, flexShrink: 0 }}>
+            <span><strong>Acting as delegate</strong> for {user.actingFor.name}: administrator access until the end of {fmtDate(user.actingFor.until)}. Your actions are recorded in the audit log.</span>
           </div>
         )}
-        <main ref={mainRef} className={`main${legacy ? ' legacy' : ''}`} data-theme={legacy ? 'light' : undefined}><LookupProvider value={lookups.data}><Outlet key={`${user.id}-${user.role}`} /></LookupProvider></main>
+        <main ref={mainRef} className="main"><LookupProvider value={lookups.data}><Suspense fallback={<div className="page"><div className="sheet"><Loading /></div></div>}><Outlet key={`${user.id}-${user.role}`} /></Suspense></LookupProvider></main>
       </div>
     </div>
   );

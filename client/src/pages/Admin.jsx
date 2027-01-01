@@ -1,45 +1,67 @@
 // Administration: Users & Roles, Leave Delegation, Import, Email Log, Keyword Library, Audit Log (read-only), System Settings.
 import React, { useState } from 'react';
-import { Navigate, useParams } from 'react-router-dom';
-import { Alert, Async, Badge, Btn, Card, CardTitle, ConfirmModal, EmptyState, FilterSelect, FormField, Icon, IconBtn, Input, Modal, PageHeader, Pager, SearchInput, Select, Tabs, useToast } from '../components/ui.jsx';
+import { Link, Navigate, useParams } from 'react-router-dom';
+import { ADMIN_BACK, ActionMenu, Alert, Async, Badge, Btn, CardTitle, ConfirmModal, EmptyState, FilterSelect, FormField, Icon, Input, Modal, Pager, SearchInput, Select, Sheet, useToast } from '../components/ui.jsx';
 import ExportMenu from '../components/ExportMenu.jsx';
 import LetterModal from '../components/Letter.jsx';
 import * as api from '../api/index.js';
 import { useAction, useDebounced, useLookups, useQuery, useUser } from '../api/hooks.jsx';
 import Import from './Import.jsx';
 import { EMAIL_STATUS, ROLES, UNIT } from '../../../shared/schema.js';
-import { isAdmin, isRealAdmin } from '../../../shared/perm.js';
+import { canRoute, isAdmin, isRealAdmin } from '../../../shared/perm.js';
 import { fmtDate, fmtDateTime, fullName } from '../../../shared/data.js';
 import { STATUS_BADGE } from '../../../shared/delegation.js';
 import { KEYWORD_MAX_LENGTH, ymd } from '../../../shared/text.js';
 import NotFound from './NotFound.jsx';
+import { ARCHIVE_NOTE } from '../../../shared/archive.js';
+
+// The Administration page: every screen in one list, each with one line about what it is for. Only screens the person may open are listed.
+const MENU = [
+  ['People', [['/admin/users', 'Users & Roles', 'Add accounts and set roles'], ['/admin/delegation', 'Leave Delegation', 'Give someone access while you are away']]],
+  ['Papers', [['/admin/imports', 'Import', 'Add many papers from Excel'], ['/admin/keywords', 'Keyword Library', 'Merge or archive keywords'], ['/archive', 'Archive', 'Restore archived items']]],
+  ['Lists', [['/courses', UNIT.many, `Merge or split a closed ${UNIT.lower}`], ['/maintenance', 'Maintenance', 'Edit the choices in the forms']]],
+  ['System', [['/admin/audit', 'Audit Log', 'See who changed what'], ['/admin/emails', 'Email Log', 'Check the letters sent'], ['/admin/settings', 'System Settings', 'Sign-in and email options']]],
+];
+
+function Menu({ user }) {
+  const groups = MENU.map(([name, links]) => [name, links.filter(([to]) => canRoute(user, to))]).filter(([, links]) => links.length);
+  return (
+    <div className="page">
+      <div className="sheet">
+        <div className="sheet-head"><h1>Administration</h1></div>
+        <div className="admin-menu">
+          {groups.map(([name, links]) => <section key={name}><h2>{name}</h2>{links.map(([to, label, note]) => <Link key={to} to={to}>{label}<span>{note}</span></Link>)}</section>)}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 const SECTIONS = { users: 'Users & Roles', delegation: 'Leave Delegation', imports: 'Import', emails: 'Email Log', keywords: 'Keyword Library', audit: 'Audit Log', settings: 'System Settings' };
 
 export default function Admin() {
   const { section } = useParams();
   const user = useUser();
-  if (!section) return <Navigate to={isAdmin(user) ? '/admin/users' : '/admin/audit'} replace />;
+  const hasMenu = canRoute(user, '/archive'); // viewers only have the audit log
+  if (!section) return hasMenu ? <Menu user={user} /> : <Navigate to="/admin/audit" replace />;
   if (!SECTIONS[section]) return <NotFound />;
   if (section === 'delegation' && !isRealAdmin(user)) return <Navigate to="/admin/users" replace />; // a delegate cannot hand the access on
-  const tabs = Object.entries(SECTIONS).filter(([k]) => k === 'audit' || (k === 'delegation' ? isRealAdmin(user) : isAdmin(user))).map(([k, label]) => ({ id: k, label, to: `/admin/${k}` }));
+  const head = { title: SECTIONS[section], back: hasMenu && ADMIN_BACK };
   return (
     <div className="page">
-      <PageHeader title="Administration" subtitle="User accounts, leave delegation, imports, the email log, saved keywords, the audit trail and system configuration." />
-      <div style={{ marginBottom: 16 }}><Tabs items={tabs} active={section} /></div>
-      {section === 'users' && <Users />}
-      {section === 'delegation' && <Delegation />}
-      {section === 'imports' && <Import />}
-      {section === 'emails' && <EmailLog />}
-      {section === 'keywords' && <Keywords />}
-      {section === 'audit' && <AuditLog />}
-      {section === 'settings' && <Settings />}
+      {section === 'users' && <Users {...head} />}
+      {section === 'delegation' && <Delegation {...head} />}
+      {section === 'imports' && <Import {...head} />}
+      {section === 'emails' && <EmailLog {...head} />}
+      {section === 'keywords' && <Keywords {...head} />}
+      {section === 'audit' && <AuditLog {...head} />}
+      {section === 'settings' && <Settings {...head} />}
     </div>
   );
 }
 
 // ─── Users & roles ─────────────────────────────────────────────────────────────
-function Users() {
+function Users(head) {
   const me = useUser();
   const toast = useToast();
   const [q, setQ] = useState('');
@@ -58,31 +80,30 @@ function Users() {
 
   return (
     <>
-      <div className="filter-bar">
-        <SearchInput value={q} onChange={setQ} placeholder="Search name or email…" style={{ flex: '1 1 220px', maxWidth: 360 }} aria-label="Search users" />
-        <FilterSelect value={role} onChange={setRole} placeholder="All roles" options={Object.entries(ROLES).map(([k, r]) => ({ value: k, label: r.label }))} />
-        <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}><ExportMenu request={{ kind: 'users', q: search, role }} /><Btn icon="plus" onClick={() => setEdit({})}>Add user</Btn></span>
-      </div>
-      <Card pad={false} style={{ overflow: 'hidden' }}>
+      <Sheet {...head} sub={list.data && `${list.data.length} account${list.data.length === 1 ? '' : 's'}`} actions={<><ExportMenu request={{ kind: 'users', q: search, role }} /><Btn icon="plus" onClick={() => setEdit({})}>Add user</Btn></>}
+        tools={<>
+          <SearchInput value={q} onChange={setQ} placeholder="Search name or email" size={14} style={{ flex: '1 1 260px' }} aria-label="Search users" />
+          <FilterSelect value={role} onChange={setRole} placeholder="All roles" options={Object.entries(ROLES).map(([k, r]) => ({ value: k, label: r.label }))} />
+        </>}>
         <Async q={list}>{(rows) => (rows.length === 0 ? <EmptyState icon="users" title="No users match" desc="Adjust the search or role filter." /> : (
-          <div className="tbl-wrap"><table className="tbl">
-            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Scope</th><th>Status</th><th>Last sign-in</th><th style={{ textAlign: 'right' }}>Actions</th></tr></thead>
+          <div className="tbl-wrap" tabIndex={0} role="region" aria-label="Users table"><table className="tbl cards">
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Scope</th><th>Status</th><th>Last sign-in</th><th className="act">Actions</th></tr></thead>
             <tbody>{rows.map((u) => (
               <tr key={u.id}>
-                <td style={{ fontWeight: 600 }}>{u.name}{u.id === me.id && <span style={{ color: '#5C6B7A', fontWeight: 400 }}> (you)</span>}</td>
-                <td style={{ color: '#5C6B7A' }}>{u.email}</td>
-                <td><Badge>{ROLES[u.role].short}</Badge></td>
-                <td style={{ fontSize: 13 }}>{u.scope}</td>
-                <td><Badge variant={u.status === 'active' ? 'success' : 'muted'}>{u.status === 'active' ? 'Active' : 'Inactive'}</Badge>{u.mustChangePassword && <div style={{ fontSize: 11.5, color: '#5C6B7A', marginTop: 3 }}>temporary password</div>}</td>
-                <td style={{ fontSize: 13, color: '#5C6B7A', whiteSpace: 'nowrap' }}>{u.lastLogin ? fmtDateTime(u.lastLogin) : 'Never'}</td>
-                <td><div style={{ display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
-                  <IconBtn icon="edit" label={`Edit ${u.name}`} color="#1F3A93" onClick={() => setEdit(u)} disabled={me.actingFor && u.role === 'admin'} />
-                  <IconBtn icon="key" label={`Reset password for ${u.name}`} color="#B7791F" onClick={() => setReset(u)} disabled={me.actingFor && u.role === 'admin'} />
-                  <IconBtn icon={u.status === 'active' ? 'lock' : 'check'} label={u.status === 'active' ? `Deactivate ${u.name}` : `Activate ${u.name}`} color="#9B1B1B" onClick={() => toggle(u)} disabled={me.actingFor && u.role === 'admin'} />
-                </div></td>
+                <td style={{ fontWeight: 600 }}>{u.name}{u.id === me.id && <span style={{ color: 'var(--muted)', fontWeight: 400 }}> (you)</span>}</td>
+                <td data-label="Email" style={{ overflowWrap: 'break-word' }}>{u.email}</td>
+                <td data-label="Role">{ROLES[u.role].short}</td>
+                <td data-label="Scope">{u.scope}</td>
+                <td data-label="Status"><div><Badge variant={u.status === 'active' ? 'success' : 'error'}>{u.status === 'active' ? 'Active' : 'Inactive'}</Badge>{u.mustChangePassword && <div className="sub">temporary password</div>}</div></td>
+                <td data-label="Last sign-in" style={{ whiteSpace: 'nowrap' }}>{u.lastLogin ? fmtDateTime(u.lastLogin) : 'Never'}</td>
+                <td><ActionMenu label={`Actions for ${u.name}`} items={[
+                    { icon: 'edit', label: 'Edit', onClick: () => setEdit(u), disabled: me.actingFor && u.role === 'admin' },
+                    { icon: 'key', label: 'Reset password', onClick: () => setReset(u), disabled: me.actingFor && u.role === 'admin' },
+                    { icon: u.status === 'active' ? 'lock' : 'check', label: u.status === 'active' ? 'Deactivate' : 'Activate', onClick: () => toggle(u), disabled: me.actingFor && u.role === 'admin' },
+                  ]} /></td>
               </tr>))}</tbody></table></div>
         ))}</Async>
-      </Card>
+      </Sheet>
       {edit && <UserModal key={edit.id || 'new'} user={edit} me={me} onClose={() => setEdit(null)} onCreated={(r) => setTemp({ user: r.user, password: r.temporaryPassword })} />}
       <ConfirmModal isOpen={!!toggling} onClose={() => setToggle(null)} danger={toggling?.status === 'active'} title={`${toggling?.status === 'active' ? 'Deactivate' : 'Activate'} account`} confirmLabel={toggling?.status === 'active' ? 'Deactivate' : 'Activate'}
         message={toggling?.status === 'active' ? `${toggling?.name} will no longer be able to sign in. Their papers stay in the system.` : `${toggling?.name} will be able to sign in again.`}
@@ -91,7 +112,7 @@ function Users() {
         onConfirm={async () => { const r = await api.users.resetPassword(reset.id); setTemp({ user: r.user, password: r.temporaryPassword }); }} />
       <Modal isOpen={!!temp} onClose={() => setTemp(null)} title="Temporary password" width={420} footer={<Btn onClick={() => setTemp(null)}>Done</Btn>}>
         <p style={{ fontSize: 14, marginBottom: 12 }}>Give this to <strong>{temp?.user.name}</strong>. It is shown only once. They must change it the first time they sign in.</p>
-        <div style={{ fontFamily: 'monospace', fontSize: 20, background: '#F7F8FA', border: '1px dashed #D9DEE4', borderRadius: 6, padding: '12px 16px', textAlign: 'center', userSelect: 'all' }}>{temp?.password}</div>
+        <div style={{ fontFamily: 'monospace', fontSize: 22, fontWeight: 700, userSelect: 'all' }}>{temp?.password}</div>
       </Modal>
     </>
   );
@@ -139,9 +160,9 @@ function UserModal({ user, me, onClose, onCreated }) {
 }
 
 // ─── Audit log ─────────────────────────────────────────────────────────────────
-const ACTION_BADGE = { create: 'success', update: 'default', move: 'gold', delete: 'error', login: 'muted', logout: 'muted', export: 'gold', 'delegate-assign': 'gold', 'delegate-revoke': 'warning', 'reset-request': 'warning' };
+const ACTION_BADGE = { create: 'success', update: 'default', move: 'gold', archive: 'gold', restore: 'success', delete: 'error', login: 'muted', logout: 'muted', export: 'gold', 'delegate-assign': 'gold', 'delegate-revoke': 'warning', 'reset-request': 'warning' };
 
-function AuditLog() {
+function AuditLog(head) {
   const me = useUser();
   const [f, setF] = useState({ q: '', user: '', module: '', action: '', from: '', to: '', acting: '' });
   const [page, setPage] = useState(1);
@@ -156,44 +177,40 @@ function AuditLog() {
 
   return (
     <>
-      <div className="filter-bar">
-        <SearchInput value={f.q} onChange={set('q')} placeholder="Search record or details…" style={{ flex: '1 1 200px' }} aria-label="Search audit log" />
-        <FilterSelect value={f.user} onChange={set('user')} placeholder="All users" options={users} />
-        <FilterSelect value={f.module} onChange={set('module')} placeholder="All modules" options={modules} />
-        <FilterSelect value={f.action} onChange={set('action')} placeholder="All actions" options={Object.keys(ACTION_BADGE)} />
-        {me.role === 'admin' && <FilterSelect value={f.acting} onChange={set('acting')} placeholder="All actors" options={[{ value: 'yes', label: 'Delegate actions only' }]} />}
-        <label style={{ fontSize: 13, color: '#5C6B7A', display: 'flex', alignItems: 'center', gap: 6 }}>From <input className="field" type="date" value={f.from} onChange={(e) => set('from')(e.target.value)} aria-label="From date" style={{ padding: '6px 8px', border: '1.5px solid #D9DEE4', borderRadius: 6, fontSize: 13 }} /></label>
-        <label style={{ fontSize: 13, color: '#5C6B7A', display: 'flex', alignItems: 'center', gap: 6 }}>To <input className="field" type="date" value={f.to} onChange={(e) => set('to')(e.target.value)} aria-label="To date" style={{ padding: '6px 8px', border: '1.5px solid #D9DEE4', borderRadius: 6, fontSize: 13 }} /></label>
-        {dirty && <button type="button" onClick={() => { setF({ q: '', user: '', module: '', action: '', from: '', to: '', acting: '' }); setPage(1); }} style={{ fontSize: 13, color: '#9B1B1B', background: 'none', border: 'none', cursor: 'pointer' }}>Clear</button>}
-        <span style={{ marginLeft: 'auto' }}><ExportMenu request={{ kind: 'audit', ...filters }} /></span>
-      </div>
-      <Card pad={false} style={{ overflow: 'hidden' }}>
-        <Async q={list} rows={10}>{({ rows, total, page: shownPage }) => (rows.length === 0 ? <EmptyState icon="shield" title="No audit entries" desc="No entries match the current filters." /> : (
-          <>
-            <div className="tbl-wrap"><table className="tbl">
-              <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Module</th><th>Record</th><th>Details</th></tr></thead>
-              <tbody>{rows.map((a) => (
-                <tr key={a.id}>
-                  <td style={{ whiteSpace: 'nowrap', fontSize: 13, color: '#5C6B7A' }}>{fmtDateTime(a.ts)}</td>
-                  <td><div style={{ fontWeight: 500 }}>{a.userName}</div><div style={{ fontSize: 12, color: '#5C6B7A' }}>{a.role ? ROLES[a.role].short : '—'}</div>{a.actingFor && <Badge variant="warning" style={{ marginTop: 3 }}>Acting for {a.actingFor}</Badge>}</td>
-                  <td><Badge variant={ACTION_BADGE[a.action] || 'default'}>{a.action}</Badge></td>
-                  <td style={{ fontSize: 13 }}>{a.module}</td>
-                  <td style={{ maxWidth: 280 }}><div className="clip" style={{ maxWidth: 280 }} title={a.recordTitle}>{a.recordTitle || '—'}</div>{a.recordId && <div style={{ fontSize: 12, color: '#5C6B7A' }}>{a.recordId}</div>}</td>
-                  <td style={{ fontSize: 13 }}>{a.summary}</td>
-                </tr>))}</tbody></table></div>
-            <Pager total={total} page={shownPage} pageSize={size} onPage={setPage} onSize={(n) => { setSize(n); setPage(1); }} />
-          </>
+      <Sheet {...head} sub={`Read-only. Entries are added automatically and can’t be edited or deleted.${me.role === 'coordinator' ? ` You see entries for your ${UNIT.lower}.` : ''}`} actions={<ExportMenu request={{ kind: 'audit', ...filters }} />}
+        tools={<>
+          <SearchInput value={f.q} onChange={set('q')} placeholder="Search record or details" size={14} style={{ flex: '1 1 220px' }} aria-label="Search audit log" />
+          <FilterSelect value={f.user} onChange={set('user')} placeholder="All users" options={users} />
+          <FilterSelect value={f.module} onChange={set('module')} placeholder="All modules" options={modules} />
+          <FilterSelect value={f.action} onChange={set('action')} placeholder="All actions" options={Object.keys(ACTION_BADGE)} />
+          {me.role === 'admin' && <FilterSelect value={f.acting} onChange={set('acting')} placeholder="All actors" options={[{ value: 'yes', label: 'Delegate actions only' }]} />}
+          <label className="date-filter">From <input className="field" type="date" value={f.from} onChange={(e) => set('from')(e.target.value)} aria-label="From date" /></label>
+          <label className="date-filter">To <input className="field" type="date" value={f.to} onChange={(e) => set('to')(e.target.value)} aria-label="To date" /></label>
+          {dirty && <button type="button" className="text-btn" onClick={() => { setF({ q: '', user: '', module: '', action: '', from: '', to: '', acting: '' }); setPage(1); }}><Icon name="x" size={14} />Clear filters</button>}
+        </>}>
+        <Async q={list} rows={10}>{({ rows }) => (rows.length === 0 ? <EmptyState icon="shield" title="No audit entries" desc="No entries match the current filters." /> : (
+          <div className="tbl-wrap" tabIndex={0} role="region" aria-label="Audit log table"><table className="tbl cards">
+            <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Module</th><th>Record</th><th>Details</th></tr></thead>
+            <tbody>{rows.map((a) => (
+              <tr key={a.id}>
+                <td data-label="Time" style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(a.ts)}</td>
+                <td data-label="User"><div>{a.userName}{a.role && <div className="sub">{ROLES[a.role].short}</div>}{a.actingFor && <div className="sub" style={{ color: 'var(--warn)' }}>Acting for {a.actingFor}</div>}</div></td>
+                <td data-label="Action"><Badge variant={ACTION_BADGE[a.action] || 'default'}>{a.action}</Badge></td>
+                <td data-label="Module">{a.module}</td>
+                <td data-label="Record" style={{ maxWidth: 280 }}><div style={{ minWidth: 0 }}><div className="clip" style={{ maxWidth: 280 }} title={a.recordTitle}>{a.recordTitle || '—'}</div>{a.recordId && <div className="sub">{a.recordId}</div>}</div></td>
+                <td data-label="Details">{a.summary}</td>
+              </tr>))}</tbody></table></div>
         ))}</Async>
-      </Card>
-      <p style={{ fontSize: 12.5, color: '#5C6B7A', marginTop: 10 }}>The audit log is read-only: entries are appended automatically and can’t be edited or deleted.{me.role === 'coordinator' && ` You see entries for your ${UNIT.lower}.`}</p>
+      </Sheet>
+      {list.data?.total > 0 && <Pager total={list.data.total} page={list.data.page} pageSize={size} onPage={setPage} onSize={(n) => { setSize(n); setPage(1); }} />}
     </>
   );
 }
 
 // ─── Settings ──────────────────────────────────────────────────────────────────
-function Settings() {
+function Settings(head) {
   const q = useQuery(api.settings.get);
-  return <Card style={{ maxWidth: 560 }}><CardTitle title="General settings" />{q.data ? <SettingsForm key={JSON.stringify(q.data)} saved={q.data} /> : <Async q={q} />}</Card>;
+  return <Sheet {...head} style={{ maxWidth: 640, margin: '0 auto' }}><div className="sheet-body">{q.data ? <SettingsForm key={JSON.stringify(q.data)} saved={q.data} /> : <Async q={q} />}</div></Sheet>;
 }
 function SettingsForm({ saved }) {
   const db = useLookups();
@@ -218,7 +235,7 @@ function SettingsForm({ saved }) {
 }
 
 // ─── Leave delegation ───────────────────────────────────────────────────
-function Delegation() {
+function Delegation(head) {
   const me = useUser();
   const list = useQuery(api.delegations.list);
   const [busy, run] = useAction();
@@ -246,17 +263,17 @@ function Delegation() {
 
   return (
     <>
-      {active.map((d) => (
-        <div key={d.id} role="status" style={{ background: '#FEF3E2', border: '1px solid #B7791F55', borderRadius: 8, padding: '12px 16px', marginBottom: 16, fontSize: 14, color: '#7A5110', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Icon name="key" size={16} color="#B7791F" /><span><strong>{d.delegateName}</strong> is acting as your delegate until the end of {fmtDate(d.endDate)}.</span>
-          <Btn variant="ghost" size="sm" onClick={() => setRevoke(d)} style={{ marginLeft: 'auto' }}>Revoke now</Btn>
-        </div>
-      ))}
-      <div className="grid-bottom" style={{ '--cols': 'minmax(0, 460px) minmax(0, 1fr)', alignItems: 'start' }}>
-        <Card>
-          <CardTitle title="Assign a delegate" sub="Cover your leave" />
+      <Sheet {...head} sub="Give another user full administrator access while you are on leave.">
+        <div className="sheet-body grid-bottom" style={{ '--cols': 'minmax(0, 400px) minmax(0, 1fr)', columnGap: 36 }}>
+          <section>
+            {active.map((d) => (
+              <p key={d.id} role="status" style={{ fontSize: 14, lineHeight: 1.55, marginBottom: 14 }}>
+                <strong>{d.delegateName}</strong> is acting as your delegate until the end of {fmtDate(d.endDate)}. <button type="button" className="text-btn" style={{ color: 'var(--bad)', padding: 0 }} onClick={() => setRevoke(d)}>Revoke now</button>
+              </p>
+            ))}
+            <CardTitle title="Assign a delegate" />
           <form onSubmit={submit} noValidate className="form-stack">
-            <FormField label="Delegate" required error={errors.delegateId} hint="Any active user except College Research Coordinators. While the delegation is active they have full administrator access, including Employee Research.">
+            <FormField label="Delegate" required error={errors.delegateId} hint="Any active user except College Research Coordinators. They will also see Employee Research.">
               <Select value={form.delegateId} onChange={set('delegateId')} error={errors.delegateId} placeholder="Choose a user" options={candidates.map((u) => ({ value: u.id, label: `${u.name} — ${ROLES[u.role].short}` }))} />
             </FormField>
             <div className="form-grid">
@@ -266,27 +283,28 @@ function Delegation() {
             <FormField label="Note (optional)"><Input value={form.note} onChange={set('note')} placeholder="e.g. Annual leave" maxLength={120} /></FormField>
             <div><Btn type="submit" icon="key" busy={busy}>Assign delegate</Btn></div>
           </form>
-        </Card>
-        <Card pad={false} style={{ overflow: 'hidden' }}>
-          <div style={{ padding: '16px 20px', borderBottom: '1px solid #F0F2F4' }}><CardTitle title="Delegations" sub="Assigned, active, ended and revoked" /></div>
+          </section>
+          <section>
+            <CardTitle title="Delegations" />
           <Async q={list}>{() => (rows.length === 0 ? <EmptyState icon="key" title="No delegations yet" desc="Assign a delegate to cover your leave." /> : (
-            <div className="tbl-wrap"><table className="tbl">
-              <thead><tr><th>Delegate</th><th>Period</th><th>Status</th><th style={{ textAlign: 'right' }}>Actions</th></tr></thead>
+            <div className="tbl-wrap" tabIndex={0} role="region" aria-label="Delegations table"><table className="tbl cards">
+              <thead><tr><th>Delegate</th><th>Period</th><th>Status</th><th className="act">Actions</th></tr></thead>
               <tbody>{rows.map((d) => {
                 const st = d.status;
                 const [label, variant] = STATUS_BADGE[st];
                 return (
                   <tr key={d.id}>
-                    <td><div style={{ fontWeight: 600 }}>{d.delegateName}</div><div style={{ fontSize: 12, color: '#5C6B7A' }}>{d.note || '—'}</div></td>
-                    <td style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{fmtDate(d.startDate)} – {fmtDate(d.endDate)}{d.revokedAt && <div style={{ fontSize: 12, color: '#B7791F' }}>Revoked {fmtDateTime(d.revokedAt)}</div>}</td>
-                    <td><Badge variant={variant}>{label}</Badge></td>
-                    <td><div style={{ display: 'flex', justifyContent: 'flex-end' }}>{(st === 'active' || st === 'scheduled') && <Btn variant="ghost" size="sm" onClick={() => setRevoke(d)} style={{ color: '#9B1B1B' }}>Revoke</Btn>}</div></td>
+                    <td><strong>{d.delegateName}</strong>{d.note && <div className="sub">{d.note}</div>}</td>
+                    <td data-label="Period"><div>{fmtDate(d.startDate)} – {fmtDate(d.endDate)}{d.revokedAt && <div className="sub">Revoked {fmtDateTime(d.revokedAt)}</div>}</div></td>
+                    <td data-label="Status"><Badge variant={variant}>{label}</Badge></td>
+                    <td><ActionMenu label={`Actions for ${d.delegateName}`} items={[(st === 'active' || st === 'scheduled') && { icon: 'x', label: 'Revoke', onClick: () => setRevoke(d) }]} /></td>
                   </tr>);
               })}</tbody></table></div>
           ))}</Async>
-        </Card>
-      </div>
-      <p style={{ fontSize: 12.5, color: '#5C6B7A', marginTop: 12, lineHeight: 1.6 }}>Every assignment, revocation and action taken by a delegate is recorded in the Audit Log (look for “Acting for {me.name}”). A delegate cannot assign further delegates or change administrator accounts.</p>
+          </section>
+        </div>
+        <p className="sheet-note" style={{ paddingTop: 0 }}>Everything a delegate does is recorded in the Audit Log as “Acting for {me.name}”. A delegate cannot assign other delegates or change administrator accounts.</p>
+      </Sheet>
       <ConfirmModal isOpen={!!revoke} onClose={() => setRevoke(null)} title="Revoke delegation" confirmLabel="Revoke access" message={`Remove ${revoke?.delegateName || ''}'s administrator access now? They go back to their normal role immediately.`}
         onConfirm={async () => { await api.delegations.revoke(revoke.id); toast('Delegation revoked.', 'success'); }} />
     </>
@@ -294,7 +312,7 @@ function Delegation() {
 }
 
 // ─── Email log ─────────────────────────────────────────────────────────────────
-function EmailLog() {
+function EmailLog(head) {
   const toast = useToast();
   const [status, setStatus] = useState('');
   const [again, setAgain] = useState(null);
@@ -307,31 +325,27 @@ function EmailLog() {
   const total = list.data?.total;
   return (
     <>
-      <div className="filter-bar">
-        <SearchInput value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Search recipient, subject or control number…" style={{ flex: '1 1 260px', maxWidth: 420 }} aria-label="Search email log" />
-        <FilterSelect value={status} onChange={(v) => { setStatus(v); setPage(1); }} placeholder="All statuses" options={Object.entries(EMAIL_STATUS).map(([value, s]) => ({ value, label: s.label }))} />
-        <span style={{ marginLeft: 'auto', display: 'flex', gap: 10, alignItems: 'center' }}><span style={{ fontSize: 13, color: '#5C6B7A' }}>{total === undefined ? '' : `${total} email${total === 1 ? '' : 's'}`}</span><ExportMenu request={{ kind: 'emails', q: text, status }} /></span>
-      </div>
-      {list.data?.failed > 0 && <Alert tone="error" style={{ marginBottom: 14 }}><strong>{list.data.failed} letter{list.data.failed === 1 ? ' was' : 's were'} not delivered.</strong> The papers are saved. Check the address, then use “Send again”. {status !== 'failed' && <button type="button" onClick={() => { setStatus('failed'); setQ(''); setPage(1); }} style={{ background: 'none', border: 'none', padding: 0, font: 'inherit', fontWeight: 600, color: 'inherit', textDecoration: 'underline', cursor: 'pointer' }}>Show {list.data.failed === 1 ? 'it' : 'them'}</button>}</Alert>}
-      <Card pad={false} style={{ overflow: 'hidden' }}>
-        <Async q={list}>{({ rows, page: shownPage }) => (rows.length === 0 ? <EmptyState icon="file-text" title="No emails" desc="Acknowledgement Letters appear here when research is uploaded." /> : (
-          <>
-            <div className="tbl-wrap"><table className="tbl">
-              <thead><tr><th>Sent</th><th>To</th><th>Subject</th><th>Control No.</th><th>Status</th><th style={{ textAlign: 'right' }}>Actions</th></tr></thead>
-              <tbody>{rows.map((m) => (
-                  <tr key={m.id}>
-                    <td style={{ whiteSpace: 'nowrap', fontSize: 13, color: '#5C6B7A' }}>{fmtDateTime(m.sentAt)}</td>
-                    <td style={{ fontSize: 13 }}>{m.to}</td>
-                    <td style={{ maxWidth: 340 }}><div className="clip" style={{ maxWidth: 340 }} title={m.subject}>{m.subject}</div>{!m.deleted ? <div style={{ fontSize: 12, color: '#5C6B7A' }}>{m.recordId}</div> : <div style={{ fontSize: 12, color: '#9B1B1B' }}>{m.recordId} (record deleted)</div>}</td>
-                    <td style={{ fontSize: 12.5, fontWeight: 600, color: '#1F3A93', whiteSpace: 'nowrap' }}>{m.controlNo}</td>
-                    <td><Badge variant={EMAIL_STATUS[m.status].variant} title={m.error}>{EMAIL_STATUS[m.status].label}</Badge></td>
-                    <td><div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }}>{m.status === 'failed' && <Btn size="sm" variant="secondary" icon="undo" onClick={() => setAgain(m)}>Send again</Btn>}<IconBtn icon="eye" label={`Preview email ${m.controlNo}`} onClick={() => setView(m)} /></div></td>
-                  </tr>))}</tbody></table></div>
-            <Pager total={total} page={shownPage} pageSize={size} onPage={setPage} onSize={(n) => { setSize(n); setPage(1); }} />
-          </>
+      <Sheet {...head} sub={total === undefined ? 'Loading…' : `${total} email${total === 1 ? '' : 's'}. Each letter is kept exactly as it was sent.`} actions={<ExportMenu request={{ kind: 'emails', q: text, status }} />}
+        tools={<>
+          <SearchInput value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Search recipient, subject or control number" size={14} style={{ flex: '1 1 340px' }} aria-label="Search email log" />
+          <FilterSelect value={status} onChange={(v) => { setStatus(v); setPage(1); }} placeholder="All statuses" options={Object.entries(EMAIL_STATUS).map(([value, s]) => ({ value, label: s.label }))} />
+        </>}>
+        {list.data?.failed > 0 && <Alert tone="error" style={{ margin: '0 26px 16px' }} title={`${list.data.failed} letter${list.data.failed === 1 ? ' was' : 's were'} not delivered.`}>The papers are saved. Check the address, then use “Send again”. {status !== 'failed' && <button type="button" className="text-btn" style={{ padding: 0 }} onClick={() => { setStatus('failed'); setQ(''); setPage(1); }}>Show {list.data.failed === 1 ? 'it' : 'them'}</button>}</Alert>}
+        <Async q={list}>{({ rows }) => (rows.length === 0 ? <EmptyState icon="file-text" title="No emails" desc="Acknowledgement Letters appear here when research is uploaded." /> : (
+          <div className="tbl-wrap" tabIndex={0} role="region" aria-label="Email log table"><table className="tbl cards">
+            <thead><tr><th>Subject</th><th>To</th><th>Sent</th><th>Control No.</th><th>Status</th><th className="act">Actions</th></tr></thead>
+            <tbody>{rows.map((m) => (
+              <tr key={m.id}>
+                <td style={{ maxWidth: 360 }}><strong>{m.subject}</strong><div className="sub" style={m.gone ? { color: 'var(--bad)' } : undefined}>{m.recordId}{m.gone && ` (record ${m.gone})`}</div></td>
+                <td data-label="To" style={{ overflowWrap: 'break-word' }}>{m.to}</td>
+                <td data-label="Sent" style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(m.sentAt)}</td>
+                <td data-label="Control No." style={{ whiteSpace: 'nowrap' }}>{m.controlNo}</td>
+                <td data-label="Status"><Badge variant={EMAIL_STATUS[m.status].variant} title={m.error}>{EMAIL_STATUS[m.status].label}</Badge></td>
+                <td><ActionMenu label={`Actions for email ${m.controlNo}`} items={[{ icon: 'eye', label: 'Preview', onClick: () => setView(m) }, m.status === 'failed' && { icon: 'undo', label: 'Send again', onClick: () => setAgain(m) }]} /></td>
+              </tr>))}</tbody></table></div>
         ))}</Async>
-      </Card>
-      <p style={{ fontSize: 12.5, color: '#5C6B7A', marginTop: 10, lineHeight: 1.6 }}>Each letter is kept exactly as it was sent, even if the paper is edited later.</p>
+      </Sheet>
+      {total > 0 && <Pager total={total} page={list.data.page} pageSize={size} onPage={setPage} onSize={(n) => { setSize(n); setPage(1); }} />}
       <ConfirmModal isOpen={!!again} onClose={() => setAgain(null)} danger={false} title="Send letter again" confirmLabel="Send again" message={`Send Acknowledgement Letter ${again?.controlNo} to ${again?.to} again?`}
         onConfirm={async () => { await api.emails.resend(again.id); toast(`Letter sent to ${again.to}.`, 'success'); }} />
       {view && <LetterModal emailId={view.id} onClose={() => setView(null)} />}
@@ -340,7 +354,7 @@ function EmailLog() {
 }
 
 // ─── Keyword library: clean up duplicates and misspellings ─────────────────────
-function Keywords() {
+function Keywords(head) {
   const list = useQuery(api.keywords.list);
   const [busy, run] = useAction();
   const toast = useToast();
@@ -360,28 +374,23 @@ function Keywords() {
   };
   return (
     <>
-      <div className="filter-bar">
-        <SearchInput value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Search keywords…" style={{ flex: '1 1 220px', maxWidth: 360 }} aria-label="Search keywords" />
-        <span style={{ marginLeft: 'auto', display: 'flex', gap: 10, alignItems: 'center' }}><span style={{ fontSize: 13, color: '#5C6B7A' }}>{list.data ? `${rows.length} keyword${rows.length === 1 ? '' : 's'}` : ''}</span><ExportMenu request={{ kind: 'keywords', q: q.trim() }} /></span>
-      </div>
-      <Card pad={false} style={{ overflow: 'hidden' }}>
+      <Sheet {...head} sub={list.data && `${rows.length} keyword${rows.length === 1 ? '' : 's'}`} actions={<ExportMenu request={{ kind: 'keywords', q: q.trim() }} />}
+        tools={<SearchInput value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Search keywords" size={14} style={{ flex: '1 1 300px' }} aria-label="Search keywords" />}>
         <Async q={list}>{() => (rows.length === 0 ? <EmptyState icon="search" title={q ? 'No keywords match' : 'No saved keywords yet'} desc={q ? 'Adjust the search.' : 'Keywords are saved here when papers are uploaded.'} /> : (
-          <>
-            <div className="tbl-wrap"><table className="tbl">
-              <thead><tr><th>Keyword</th><th className="num">Times used</th><th style={{ textAlign: 'right' }}>Actions</th></tr></thead>
+          <div className="tbl-wrap" tabIndex={0} role="region" aria-label="Keywords table"><table className="tbl cards">
+              <thead><tr><th>Keyword</th><th className="num">Times used</th><th className="act">Actions</th></tr></thead>
               <tbody>{rows.slice((current - 1) * size, current * size).map((k) => (
                 <tr key={k.name}>
                   <td style={{ fontWeight: 600 }}>{k.name}</td>
-                  <td className="num">{k.uses}</td>
-                  <td><div style={{ display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
-                    <IconBtn icon="edit" label={`Merge or rename ${k.name}`} color="#1F3A93" onClick={() => setMerge({ name: k.name, to: '' })} />
-                    <IconBtn icon="trash" label={`Remove ${k.name}`} color="#9B1B1B" onClick={() => setRemove(k)} />
-                  </div></td>
+                  <td data-label="Times used" className="num">{k.uses}</td>
+                  <td><ActionMenu label={`Actions for ${k.name}`} items={[
+                    { icon: 'edit', label: 'Merge or rename', onClick: () => setMerge({ name: k.name, to: '' }) },
+                    { icon: 'archive', label: 'Archive', onClick: () => setRemove(k) },
+                  ]} /></td>
                 </tr>))}</tbody></table></div>
-            <Pager total={rows.length} page={current} pageSize={size} onPage={setPage} onSize={(n) => { setSize(n); setPage(1); }} />
-          </>
         ))}</Async>
-      </Card>
+      </Sheet>
+      {rows.length > 0 && <Pager total={rows.length} page={current} pageSize={size} onPage={setPage} onSize={(n) => { setSize(n); setPage(1); }} />}
       <Modal isOpen={!!merge} onClose={() => setMerge(null)} title="Merge or rename keyword" width={420}
         footer={<><Btn variant="ghost" onClick={() => setMerge(null)}>Cancel</Btn><Btn busy={busy} onClick={doMerge}>Apply</Btn></>}>
         {merge && <form onSubmit={doMerge}>
@@ -391,9 +400,9 @@ function Keywords() {
           <datalist id="keyword-targets">{(list.data || []).filter((k) => k.name !== merge.name).map((k) => <option key={k.name} value={k.name} />)}</datalist>
         </form>}
       </Modal>
-      <ConfirmModal isOpen={!!remove} onClose={() => setRemove(null)} title="Remove keyword" confirmLabel="Remove"
-        message={`Remove “${remove?.name}” from the library${remove?.uses ? ` and from ${remove.uses} paper${remove.uses === 1 ? '' : 's'}` : ''}? This cannot be undone.`}
-        onConfirm={() => apply(remove.name, '', () => `“${remove.name}” removed.`)} />
+      <ConfirmModal isOpen={!!remove} onClose={() => setRemove(null)} title="Archive keyword" confirmLabel="Archive" danger={false}
+        message={`Archive “${remove?.name}”? It will leave the library${remove?.uses ? ` and ${remove.uses} paper${remove.uses === 1 ? '' : 's'}` : ''}. ${ARCHIVE_NOTE}`}
+        onConfirm={async () => { await api.keywords.archive(remove.name); toast(`“${remove.name}” archived.`, 'success'); }} />
     </>
   );
 }

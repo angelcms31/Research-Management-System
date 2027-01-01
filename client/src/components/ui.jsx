@@ -1,13 +1,13 @@
 // Shared UI kit. Colors come from theme.css; nothing here names a color directly.
-import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+import React, { Suspense, createContext, lazy, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import Chart from 'chart.js/auto';
 import { cleanKeyword, uniqueKeywords } from '../../../shared/text.js';
 import { useAction } from '../api/hooks.jsx';
-import { useTheme } from '../lib/theme.js';
 
 // ─── Icons (one consistent 24px line set) ──────────────────────────────────────
 const P = {
+  more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
   grid: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
   'file-text': '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/>',
   monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>',
@@ -21,6 +21,7 @@ const P = {
   edit: '<path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>',
   trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+  archive: '<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v12a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8"/><line x1="10" y1="12" x2="14" y2="12"/>',
   bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
   user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
   users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -67,7 +68,6 @@ export const Badge = ({ children, variant = 'default', color, style, title }) =>
     {color && <span className="swatch" style={{ background: color }} />}{children}
   </span>
 );
-export const IndexBadge = ({ idx }) => (idx ? <Badge color={idx.color}>{idx.name}</Badge> : <span style={{ color: 'var(--muted)' }}>—</span>);
 
 // ─── Button ────────────────────────────────────────────────────────────────────
 const SIZES = { sm: { fontSize: 13, padding: '5px 14px' }, md: { fontSize: 14, padding: '8px 18px' }, lg: { fontSize: 15, padding: '11px 22px' } };
@@ -87,15 +87,68 @@ export const Btn = ({ children, variant = 'primary', size = 'md', icon, onClick,
   if (to) return <Link to={to} className="btn" style={st} title={title} {...rest}>{inner}</Link>;
   return <button type={type} className="btn" onClick={onClick} disabled={disabled} aria-busy={busy || undefined} style={st} title={title} {...rest}>{inner}</button>;
 };
-export const IconBtn = ({ icon, label, onClick, color = 'var(--muted)', to, disabled }) => {
-  const st = { background: 'none', border: 'none', cursor: disabled ? 'not-allowed' : 'pointer', padding: 7, borderRadius: 999, color, display: 'inline-flex', opacity: disabled ? 0.4 : 1 };
-  return to ? <Link to={to} className="btn" title={label} aria-label={label} style={st}><Icon name={icon} size={17} /></Link>
-    : <button type="button" className="btn" title={label} aria-label={label} onClick={onClick} disabled={disabled} style={st}><Icon name={icon} size={17} /></button>;
+export const IconBtn = ({ icon, label, onClick, color, to, disabled }) => {
+  const props = { className: 'icon-act', title: label, 'aria-label': label, style: color && { color } };
+  return to ? <Link to={to} {...props}><Icon name={icon} size={17} strokeWidth={2} /></Link>
+    : <button type="button" onClick={onClick} disabled={disabled} {...props}><Icon name={icon} size={17} strokeWidth={2} /></button>;
+};
+
+// Menu colors by what the action does: blue opens or edits, amber needs care, green turns on, red turns off or removes.
+const ACTION_COLOR = { edit: '--link', eye: '--link', 'file-text': '--link', key: '--warn', layers: '--warn', sliders: '--warn', undo: '--warn', archive: '--warn', check: '--good', lock: '--bad', x: '--bad' };
+// The three-dot button of a table row. `items`: { icon, label, onClick or to, disabled }; false items are skipped.
+// The menu is drawn outside the table, so a scrolling table never cuts it off.
+export const ActionMenu = ({ label, items }) => {
+  const [at, setAt] = useState(null);
+  const btn = useRef(null);
+  const menu = useRef(null);
+  const list = items.filter(Boolean);
+  const close = (refocus) => { setAt(null); if (refocus) btn.current?.focus(); };
+  const toggle = () => {
+    if (at) { close(); return; }
+    const r = btn.current.getBoundingClientRect();
+    const height = list.length * 42 + 14;
+    const up = r.bottom + height + 8 > window.innerHeight && r.top > height;
+    setAt({ right: Math.max(8, document.documentElement.clientWidth - r.right), top: up ? r.top - height - 4 : r.bottom + 4 });
+  };
+  useEffect(() => {
+    if (!at) return undefined;
+    menu.current?.querySelector('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
+    const away = (e) => { if (!menu.current?.contains(e.target) && !btn.current?.contains(e.target)) setAt(null); };
+    const gone = () => setAt(null);
+    document.addEventListener('mousedown', away);
+    window.addEventListener('scroll', gone, true);
+    window.addEventListener('resize', gone);
+    return () => { document.removeEventListener('mousedown', away); window.removeEventListener('scroll', gone, true); window.removeEventListener('resize', gone); };
+  }, [at]);
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); close(true); return; }
+    const move = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!move) return;
+    e.preventDefault();
+    const all = [...menu.current.querySelectorAll('[role="menuitem"]:not(:disabled)')];
+    all[(all.indexOf(document.activeElement) + move + all.length) % all.length]?.focus();
+  };
+  if (!list.length) return null;
+  const theme = btn.current?.closest('[data-theme]');
+  return (
+    <div className="row-actions">
+      <button ref={btn} type="button" className="icon-act" aria-label={label} title="Actions" aria-haspopup="menu" aria-expanded={!!at} onClick={toggle}><Icon name="more" size={20} strokeWidth={2.4} /></button>
+      {at && createPortal(
+        <div ref={menu} role="menu" aria-label={label} className="act-menu" style={at} onKeyDown={onKeyDown}>
+          {list.map((i) => {
+            const props = { role: 'menuitem', style: { color: `var(${ACTION_COLOR[i.icon] || '--text'})` } };
+            const inner = <><Icon name={i.icon} size={17} strokeWidth={2} />{i.label}</>;
+            return i.to ? <Link key={i.label} {...props} to={i.to} onClick={() => close()}>{inner}</Link>
+              : <button key={i.label} {...props} type="button" disabled={i.disabled} onClick={() => { close(true); i.onClick(); }}>{inner}</button>;
+          })}
+        </div>, theme && theme !== document.documentElement ? theme : document.body)}
+    </div>
+  );
 };
 
 // ─── Inputs ────────────────────────────────────────────────────────────────────
 const inputStyle = { width: '100%', fontFamily: 'inherit', fontSize: 14, color: 'var(--text)', background: 'var(--card)', border: '1.5px solid var(--control-line)', borderRadius: 'var(--radius-field)', padding: '8px 12px', boxSizing: 'border-box' };
-const ring = (error) => ({ borderColor: error ? 'var(--bad)' : undefined });
+const ring = (error) => ({ borderColor: error ? 'var(--bad)' : 'var(--control-line)' });
 
 export const FormField = ({ label, required, error, hint, note, children, style }) => {
   const id = useId();
@@ -106,7 +159,7 @@ export const FormField = ({ label, required, error, hint, note, children, style 
       {child}
       {note}
       {hint && !error && <span style={{ fontSize: 13, color: 'var(--muted)' }}>{hint}</span>}
-      {error && <span id={`${id}-e`} role="alert" style={{ fontSize: 13, color: 'var(--bad)', display: 'flex', alignItems: 'center', gap: 4 }}><Icon name="alert" size={12} color="var(--bad)" />{error}</span>}
+      {error && <span id={`${id}-e`} role="alert" style={{ fontSize: 13, fontWeight: 600, color: 'var(--bad)' }}>{error}</span>}
     </div>
   );
 };
@@ -316,7 +369,8 @@ export const Drawer = ({ isOpen, onClose, title, children, footer, width = 520 }
 
 // ─── Toasts ────────────────────────────────────────────────────────────────────
 const ToastCtx = createContext(() => {});
-const TC = { success: ['var(--good)', 'check'], error: ['var(--bad)', 'alert'], warning: ['var(--warn)', 'alert'], info: ['var(--link)', 'info'] };
+// Messages are plain text: no box and no icon. The first words are bold and say what it is, so nothing depends on color.
+const TONE = { success: ['var(--good)', 'Done.'], error: ['var(--bad)', 'Error.'], warning: ['var(--warn)', 'Please check.'], info: ['var(--text)', 'Note.'] };
 export const ToastProvider = ({ children }) => {
   const [toasts, setToasts] = useState([]);
   const remove = (id) => setToasts((p) => p.filter((t) => t.id !== id));
@@ -330,12 +384,11 @@ export const ToastProvider = ({ children }) => {
       {children}
       <div aria-live="polite" style={{ position: 'fixed', bottom: 84, right: 20, left: 20, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8, zIndex: 9999, pointerEvents: 'none' }}>
         {toasts.map((t) => {
-          const [c, ic] = TC[t.type] || TC.info;
+          const lead = ['error', 'warning'].includes(t.type) && TONE[t.type][1];
           return (
-            <div key={t.id} role="status" style={{ pointerEvents: 'auto', display: 'flex', alignItems: 'flex-start', gap: 10, background: 'var(--card)', border: `1.5px solid ${c}`, borderRadius: 'var(--radius-field)', padding: '12px 14px', boxShadow: 'var(--shadow)', minWidth: 260, maxWidth: 400 }}>
-              <Icon name={ic} size={16} color={c} style={{ marginTop: 1 }} />
-              <div style={{ flex: 1, fontSize: 14, lineHeight: 1.4 }}>{t.message}</div>
-              <button type="button" aria-label="Dismiss" onClick={() => remove(t.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', display: 'flex', padding: 0 }}><Icon name="x" size={14} /></button>
+            <div key={t.id} role="status" style={{ pointerEvents: 'auto', display: 'flex', alignItems: 'flex-start', gap: 10, background: 'var(--text)', color: 'var(--card)', borderRadius: 'var(--radius-field)', padding: '12px 16px', boxShadow: 'var(--shadow)', minWidth: 260, maxWidth: 400 }}>
+              <div style={{ flex: 1, fontSize: 14, fontWeight: 600, lineHeight: 1.4 }}>{lead && <strong style={{ fontWeight: 800 }}>{lead} </strong>}{t.message}</div>
+              <button type="button" aria-label="Dismiss" onClick={() => remove(t.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', display: 'flex', padding: 3 }}><Icon name="x" size={14} /></button>
             </div>
           );
         })}
@@ -349,13 +402,13 @@ export const useToast = () => useContext(ToastCtx);
 export const Card = ({ children, style, pad = true, ...rest }) => <div style={{ background: 'var(--card)', borderRadius: 'var(--radius-card)', padding: pad ? '20px 22px' : 0, minWidth: 0, ...style }} {...rest}>{children}</div>;
 export const CardTitle = ({ title, sub, right }) => (
   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 14 }}>
-    <div><div style={{ fontSize: 15, fontWeight: 600 }}>{title}</div>{sub && <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 1 }}>{sub}</div>}</div>{right}
+    <div><h2 style={{ fontSize: 16, fontWeight: 800, lineHeight: 1.35 }}>{title}</h2>{sub && <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 1 }}>{sub}</div>}</div>{right}
   </div>
 );
 
 export const EmptyState = ({ icon = 'layers', title, desc, action }) => (
   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '56px 24px', gap: 12, color: 'var(--muted)', textAlign: 'center' }}>
-    <div style={{ background: 'var(--soft)', borderRadius: 12, padding: 18, marginBottom: 4 }}><Icon name={icon} size={28} color="var(--muted)" /></div>
+    {icon && <Icon name={icon} size={30} color="var(--muted)" />}
     <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--text)' }}>{title}</div>
     {desc && <div style={{ fontSize: 14, maxWidth: 360, lineHeight: 1.5 }}>{desc}</div>}
     {action}
@@ -370,8 +423,8 @@ export const Loading = ({ rows = 6, label = 'Loading…' }) => (
   </div>
 );
 export const ErrorState = ({ error, onRetry, action }) => {
-  const [icon, title] = { 403: ['lock', 'No access'], 404: ['search', 'Not found'] }[error.status] || ['alert', 'This could not be loaded'];
-  return <div role="alert"><EmptyState icon={icon} title={title} desc={error.message || 'Something went wrong. Please try again.'} action={action || (onRetry && ![403, 404].includes(error.status) && <Btn variant="secondary" icon="undo" onClick={onRetry}>Try again</Btn>)} /></div>;
+  const title = { 403: 'No access', 404: 'Not found' }[error.status] || 'This could not be loaded';
+  return <div role="alert"><EmptyState icon={null} title={title} desc={error.message || 'Something went wrong. Please try again.'} action={action || (onRetry && ![403, 404].includes(error.status) && <Btn variant="secondary" icon="undo" onClick={onRetry}>Try again</Btn>)} /></div>;
 };
 // Shows the right state for a useQuery result. While newer data loads, the current rows stay visible but dimmed.
 export const Async = ({ q, rows, children }) => {
@@ -379,26 +432,27 @@ export const Async = ({ q, rows, children }) => {
   if (!q.data) return <Loading rows={rows} />;
   return <div aria-busy={q.loading} style={{ opacity: q.loading ? 0.6 : 1, transition: 'opacity .15s' }}>{children(q.data)}</div>;
 };
-export const Alert = ({ children, tone = 'error', style }) => {
-  const [fg, icon] = TC[tone];
-  return <div role={tone === 'error' ? 'alert' : 'status'} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, background: 'var(--soft)', borderRadius: 'var(--radius-field)', padding: '10px 14px', fontSize: 14, lineHeight: 1.5, color: 'var(--text)', ...style }}><Icon name={icon} size={15} color={fg} style={{ marginTop: 3 }} /><div style={{ minWidth: 0, flex: 1 }}>{children}</div></div>;
-};
+export const Alert = ({ children, tone = 'error', title = TONE[tone][1], style }) => (
+  <p role={tone === 'error' ? 'alert' : 'status'} style={{ fontSize: 14, lineHeight: 1.55, color: 'var(--text)', ...style }}><strong style={{ fontWeight: 800, color: TONE[tone][0] }}>{title}</strong> {children}</p>
+);
 
-export const PageHeader = ({ title, subtitle, actions, back }) => (
-  <div style={{ marginBottom: 20 }}>
-    {back && <Link to={back.to} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13, color: 'var(--link)', textDecoration: 'none', marginBottom: 8, fontWeight: 500 }}><Icon name="arrow-left" size={14} />{back.label}</Link>}
-    <div className="page-head">
-      <div style={{ minWidth: 0 }}>
-        <h1 style={{ fontSize: 24, fontWeight: 800, lineHeight: 1.25 }}>{title}</h1>
-        {subtitle && <p style={{ fontSize: 14, color: 'var(--muted)', marginTop: 3 }}>{subtitle}</p>}
-      </div>
-      {actions && <div style={{ display: 'flex', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>{actions}</div>}
+export const BackLink = ({ to, label }) => <Link to={to} className="back-link"><Icon name="arrow-left" size={14} />{label}</Link>;
+export const ADMIN_BACK = { to: '/admin', label: 'Administration' };
+
+// A page card: title and buttons on top, then an optional row of filters, then the content.
+export const Sheet = ({ title, sub, back, actions, tools, children, style }) => (
+  <div className="sheet" style={style}>
+    <div className="sheet-head">
+      <div style={{ minWidth: 0 }}>{back && <BackLink {...back} />}<h1>{title}</h1>{sub && <p>{sub}</p>}</div>
+      {actions && <div className="sheet-actions">{actions}</div>}
     </div>
+    {tools ? <div className="sheet-tools"><div className="sheet-filters">{tools}</div></div> : <div style={{ height: 16 }} />}
+    {children}
   </div>
 );
 
 // Stays open with a busy button until the action finishes; a failure is shown and the dialog stays open.
-export const ConfirmModal = ({ isOpen, onClose, onConfirm, title, message, confirmLabel = 'Delete', danger = true }) => {
+export const ConfirmModal = ({ isOpen, onClose, onConfirm, title, message, confirmLabel = 'Confirm', danger = true }) => {
   const [busy, run] = useAction();
   const toast = useToast();
   const go = () => run(async () => { try { await onConfirm(); onClose(); } catch (e) { toast(e.message, 'error'); } });
@@ -447,23 +501,6 @@ export const Pager = ({ total, page, pageSize, onPage, onSize }) => {
   );
 };
 
-// Chart.js wrapper. `summary` is read by screen readers (charts need a text alternative).
-// Colors in `data` are written as 'var(--chart)' and looked up in theme.css, so charts follow light and dark mode.
-export const ChartCanvas = ({ type, data, options, height = 220, summary }) => {
-  const ref = useRef(null);
-  const theme = useTheme();
-  const key = JSON.stringify([theme, type, data, options]);
-  useEffect(() => {
-    const css = getComputedStyle(ref.current);
-    const token = (name) => css.getPropertyValue(name).trim();
-    const colored = JSON.parse(JSON.stringify(data).replace(/var\((--[\w-]+)\)/g, (_, name) => token(name)));
-    const font = { family: token('--font'), size: 13, weight: 600 };
-    const axis = { border: { display: false }, grid: { color: token('--chart-grid') }, ticks: { font, color: token('--muted'), precision: 0 } };
-    const base = type === 'doughnut' ? {} : { scales: { x: { ...axis, grid: { display: false } }, y: { ...axis, beginAtZero: true } } };
-    const tooltip = { backgroundColor: token('--text'), titleColor: token('--card'), bodyColor: token('--card'), titleFont: font, bodyFont: font, padding: 10, cornerRadius: 8, displayColors: false };
-    const chart = new Chart(ref.current, { type, data: colored, options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, ...base, ...options,
-      plugins: { ...options?.plugins, tooltip: { ...tooltip, ...options?.plugins?.tooltip }, legend: { display: false, labels: { font, color: token('--muted'), usePointStyle: true, padding: 14 }, ...options?.plugins?.legend } } } });
-    return () => chart.destroy();
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <div style={{ height, position: 'relative' }}><canvas ref={ref} role="img" aria-label={summary} /></div>;
-};
+// Charts load on first use (components/Chart.jsx), so screens without one do not download the chart library.
+const LazyChart = lazy(() => import('./Chart.jsx'));
+export const ChartCanvas = ({ height = 220, ...props }) => <Suspense fallback={<div style={{ height }} />}><LazyChart height={height} {...props} /></Suspense>;

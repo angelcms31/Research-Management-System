@@ -24,7 +24,7 @@ export const REPORTS = [
         rows: lines.map((l) => [l.full ? `${l.label} — ${l.full}` : l.label, ...types.map((t) => byType(l.rs, t.id)), l.rs.length]),
         totals: ['TOTAL', ...types.map((t) => byType(rows, t.id)), rows.length],
         chart: lines.length ? { type: 'bar', summary: `Stacked bar of outputs per ${UNIT.lower}: ${lines.map((l) => `${l.label} ${l.rs.length}`).join(', ')}`,
-          data: { labels: lines.map((l) => l.label), datasets: types.map((t) => ({ label: t.label, data: lines.map((l) => byType(l.rs, t.id)), backgroundColor: t.color, borderRadius: 3 })) },
+          data: { labels: lines.map((l) => l.label.replace(' (non-teaching)', '')), datasets: types.map((t) => ({ label: t.label, data: lines.map((l) => byType(l.rs, t.id)), backgroundColor: `var(--series-${Object.keys(TYPES).indexOf(t.id) + 1})`, borderColor: 'var(--card)', borderWidth: 1, borderRadius: 3 })) },
           options: { plugins: { legend: { display: true, position: 'bottom' } }, scales: { x: { stacked: true }, y: { stacked: true } } } } : null,
       };
     } },
@@ -85,7 +85,7 @@ export const REPORTS = [
         rows: lines.map((l) => [l.o.name, l.o.category, byType(l.rs, 'employee-research'), byType(l.rs, 'presented-papers'), byType(l.rs, 'published-journals'), l.rs.length, count(l.rs, (r) => r.funded)]),
         totals: ['TOTAL', '', byType(er, 'employee-research'), byType(er, 'presented-papers'), byType(er, 'published-journals'), er.length, count(er, (r) => r.funded)],
         chart: lines.length ? { type: 'bar', summary: `Bar chart of employee outputs per office: ${lines.map((l) => `${l.o.code} ${l.rs.length}`).join(', ')}`,
-          data: { labels: lines.map((l) => l.o.code), datasets: [{ data: lines.map((l) => l.rs.length), backgroundColor: '#9B1B1B', borderRadius: 4 }] } } : null,
+          data: { labels: lines.map((l) => l.o.code), datasets: [{ data: lines.map((l) => l.rs.length), backgroundColor: 'var(--chart)', borderRadius: 4 }] } } : null,
       };
     } },
   { id: 'per-employee', code: 'Employee', label: 'Research per Employee', desc: 'Employee outputs by person and office.',
@@ -110,7 +110,7 @@ export const REPORTS = [
       });
       return { head: ['Article', 'Authors', UNIT.one, 'Journal', 'Journal Type', 'Year published'], rows: out, subs, totals: ['TOTAL', '', '', '', '', `${js.length} articles`],
         chart: js.length ? { type: 'doughnut', summary: `Donut chart of journals by type: ${shown.map(({ i, rs }) => `${i.name} ${rs.length}`).join(', ')}`,
-          data: { labels: shown.map(({ i }) => i.name), datasets: [{ data: shown.map(({ rs }) => rs.length), backgroundColor: shown.map(({ i }) => i.color), borderWidth: 2, borderColor: '#fff' }] },
+          data: { labels: shown.map(({ i }) => i.name), datasets: [{ data: shown.map(({ rs }) => rs.length), backgroundColor: shown.map(({ i }) => i.color), borderWidth: 2, borderColor: 'var(--card)' }] },
           options: { cutout: '62%', plugins: { legend: { display: true, position: 'right' } } } } : null };
     } },
   { id: 'by-semester', code: 'R-10', label: 'Semester-Based Report', desc: 'Output volume per semester within each academic year.',
@@ -121,7 +121,7 @@ export const REPORTS = [
         if (rs.length) { out.push([y, s.name, ...types.map((t) => byType(rs, t.id)), rs.length]); lines.push([`${y.slice(2)} ${s.name.slice(0, 3)}`, rs.length]); }
       }));
       return { head: ['Academic Year', 'Semester', ...types.map((t) => t.label), 'Total'], rows: out, totals: ['TOTAL', '', ...types.map((t) => byType(rows, t.id)), rows.length],
-        chart: lines.length ? { type: 'bar', summary: `Bar chart of outputs per semester: ${lines.map(([l, n]) => `${l} ${n}`).join(', ')}`, data: { labels: lines.map(([l]) => l), datasets: [{ data: lines.map(([, n]) => n), backgroundColor: '#1F3A93', borderRadius: 4 }] } } : null };
+        chart: lines.length ? { type: 'bar', summary: `Bar chart of outputs per semester: ${lines.map(([l, n]) => `${l} ${n}`).join(', ')}`, data: { labels: lines.map(([l]) => l), datasets: [{ data: lines.map(([, n]) => n), backgroundColor: 'var(--chart)', borderRadius: 4 }] } } : null };
     } },
   { id: 'agenda', code: 'Research Agenda', label: 'Research Agenda & Sustainability', desc: 'Outputs per Research Agenda, with the Sustainability Yes / No flag.',
     build({ db, rows, types }) {
@@ -132,7 +132,7 @@ export const REPORTS = [
         rows: lines.map((l) => [l.a.label, ...types.map((t) => byType(l.rs, t.id)), l.rs.length, yes(l.rs), l.rs.length - yes(l.rs)]),
         totals: ['TOTAL', ...types.map((t) => byType(rows, t.id)), rows.length, yes(rows), rows.length - yes(rows)],
         chart: lines.length ? { type: 'doughnut', summary: `Donut chart of outputs per Research Agenda: ${lines.map((l) => `${l.a.label} ${l.rs.length}`).join(', ')}`,
-          data: { labels: lines.map((l) => l.a.label), datasets: [{ data: lines.map((l) => l.rs.length), backgroundColor: lines.map((l) => l.a.color), borderWidth: 2, borderColor: '#fff' }] },
+          data: { labels: lines.map((l) => l.a.label), datasets: [{ data: lines.map((l) => l.rs.length), backgroundColor: lines.map((l) => l.a.color), borderWidth: 2, borderColor: 'var(--card)' }] },
           options: { cutout: '55%', plugins: { legend: { display: true, position: 'right' } } } } : null,
         note: 'Agenda tags are assigned automatically from the title, abstract and keywords; the Research Office Administrator can correct a tag on the record page.',
       };
@@ -149,7 +149,7 @@ export const REPORTS = [
       });
       return { head: ['Academic Year', ...types.map((t) => t.label), 'Total', 'YoY change'], rows: out, totals: ['TOTAL', ...types.map((t) => byType(rows, t.id)), rows.length, ''],
         chart: lines.length ? { type: 'line', summary: `Line chart of outputs by year: ${lines.map((l) => `${l.y} ${l.rs.length}`).join(', ')}`,
-          data: { labels: lines.map((l) => l.y), datasets: [{ data: lines.map((l) => l.rs.length), borderColor: '#1F3A93', backgroundColor: 'rgba(31,58,147,.08)', fill: true, tension: 0.35, borderWidth: 2.5, pointRadius: 5 }] } } : null,
+          data: { labels: lines.map((l) => l.y), datasets: [{ data: lines.map((l) => l.rs.length), borderColor: 'var(--chart)', backgroundColor: 'var(--chart-fill)', fill: true, tension: 0.35, borderWidth: 2.5, pointRadius: 5 }] } } : null,
         note: 'Trend covers all academic years, so the academic-year filter is not applied.' };
     } },
 ];

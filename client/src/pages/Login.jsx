@@ -13,7 +13,7 @@ const Frame = ({ children }) => (
     <div className="login-theme"><ThemeSwitch /></div>
     <main className="login-box">
       <div className="login-brand">
-        <img src="./plm-seal.png" alt="Seal of Pamantasan ng Lungsod ng Maynila" />
+        <img src="./plm-seal.webp" alt="Seal of Pamantasan ng Lungsod ng Maynila" />
         <p>Pamantasan ng Lungsod ng Maynila</p>
         <h1>Research Management System</h1>
       </div>
@@ -58,7 +58,7 @@ export function Login() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <FormField label="Email address" required error={errors.email}><Input value={email} onChange={setEmail} type="email" placeholder="yourname@plm.edu.ph" error={errors.email} autoComplete="username" /></FormField>
             <FormField label="Password" required error={errors.password}><Input value={password} onChange={setPassword} type="password" placeholder="Enter your password" error={errors.password} autoComplete="current-password" /></FormField>
-            {formError && <Alert>{formError}</Alert>}
+            {formError && <Alert title={formError} />}
             <Btn type="submit" size="lg" busy={busy} style={{ justifyContent: 'center', width: '100%' }}>Sign In</Btn>
             <Link to="/forgot-password" style={{ fontSize: 14, fontWeight: 700, textAlign: 'center' }}>Forgot your password?</Link>
           </div>
@@ -101,17 +101,12 @@ export function ForgotPassword() {
 }
 
 // Required after a new account or a password reset; also opened from the user menu.
-export function ChangePassword() {
-  const { user, loading } = useAuth();
+// The three password fields and their checks. Used here for a temporary password and on the Profile page.
+export function PasswordForm({ must, onDone, children }) {
   const toast = useToast();
   const [busy, run] = useAction();
-  const [done, setDone] = useState(false);
   const [f, setF] = useState({ current: '', next: '', confirm: '' });
   const [errors, setErrors] = useState({});
-  if (loading) return <Frame><Loading rows={3} /></Frame>;
-  if (!user) return <Navigate to="/login" replace />;
-  const must = user.mustChangePassword;
-  if (done && !must) return <Navigate to="/dashboard" replace />; // only once the refreshed account no longer needs a new password
   const field = (key, label, extra) => (
     <FormField label={label} required error={errors[key]} hint={extra.hint}><Input type="password" value={f[key]} onChange={(v) => setF((p) => ({ ...p, [key]: v }))} error={errors[key]} autoComplete={extra.autoComplete} /></FormField>
   );
@@ -121,20 +116,34 @@ export function ChangePassword() {
     setErrors(er);
     if (Object.keys(er).length) return;
     run(async () => {
-      try { await auth.changePassword({ current: f.current, next: f.next }); toast('Password changed.', 'success'); setDone(true); } catch (err) { setErrors(err.errors || {}); if (!err.errors) toast(err.message, 'error'); }
+      try { await auth.changePassword({ current: f.current, next: f.next }); toast('Password changed.', 'success'); setF({ current: '', next: '', confirm: '' }); onDone?.(); } catch (err) { setErrors(err.errors || {}); if (!err.errors) toast(err.message, 'error'); }
     });
   };
   return (
+    <form className="password-form" onSubmit={submit} noValidate>
+      {field('current', must ? 'Temporary password' : 'Current password', { autoComplete: 'current-password' })}
+      {field('next', 'New password', { autoComplete: 'new-password', hint: PASSWORD_HINT })}
+      {field('confirm', 'Type the new password again', { autoComplete: 'new-password' })}
+      <Btn type="submit" size={must ? 'lg' : undefined} busy={busy} style={must ? { justifyContent: 'center', width: '100%' } : { alignSelf: 'flex-start' }}>{must ? 'Save and continue' : 'Change password'}</Btn>
+      {children}
+    </form>
+  );
+}
+
+// Only for people who signed in with a temporary password. Everyone else changes it on the Profile page.
+export function ChangePassword() {
+  const { user, loading } = useAuth();
+  const [done, setDone] = useState(false);
+  if (loading) return <Frame><Loading rows={3} /></Frame>;
+  if (!user) return <Navigate to="/login" replace />;
+  if (!user.mustChangePassword) return <Navigate to={done ? '/dashboard' : '/profile'} replace />; // `done` waits for the refreshed account
+  return (
     <Frame>
-        <h2>{must ? 'Set your own password' : 'Change your password'}</h2>
-        <p className="lead">{must ? 'You signed in with a temporary password. Choose your own password to continue.' : `Signed in as ${user.email}.`}</p>
-        <form onSubmit={submit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {field('current', must ? 'Temporary password' : 'Current password', { autoComplete: 'current-password' })}
-          {field('next', 'New password', { autoComplete: 'new-password', hint: PASSWORD_HINT })}
-          {field('confirm', 'Type the new password again', { autoComplete: 'new-password' })}
-          <Btn type="submit" size="lg" busy={busy} style={{ justifyContent: 'center', width: '100%' }}>{must ? 'Save and continue' : 'Change password'}</Btn>
-          {must ? <button type="button" onClick={() => auth.logout()} style={{ background: 'none', border: 'none', color: 'var(--link)', textDecoration: 'underline', cursor: 'pointer', fontSize: 14, fontWeight: 700 }}>Sign out</button> : <Link to="/dashboard" style={{ fontSize: 14, fontWeight: 700, textAlign: 'center' }}>Cancel</Link>}
-        </form>
+      <h2>Set your own password</h2>
+      <p className="lead">You signed in with a temporary password. Choose your own password to continue.</p>
+      <PasswordForm must onDone={() => setDone(true)}>
+        <button type="button" onClick={() => auth.logout()} style={{ background: 'none', border: 'none', color: 'var(--link)', textDecoration: 'underline', cursor: 'pointer', fontSize: 14, fontWeight: 700 }}>Sign out</button>
+      </PasswordForm>
     </Frame>
   );
 }

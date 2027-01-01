@@ -76,11 +76,10 @@ export function ConflictModal({ ctl, onReload }) {
   return (
     <Modal isOpen={!!conflict} onClose={closeConflict} title="Someone else changed this paper" width={480}
       footer={<><Btn variant="ghost" onClick={closeConflict}>Keep my text open</Btn><Btn icon="undo" onClick={() => { closeConflict(); onReload(); }}>Load latest version</Btn></>}>
-      <div style={{ display: 'flex', gap: 12 }}>
-        <Icon name="alert" size={20} color="#B7791F" />
+      <div>
         <div style={{ fontSize: 14.5, lineHeight: 1.6 }}>
           <p><strong>{conflict?.by}</strong> saved a change on {fmtDateTime(conflict?.at)}, after you opened this form. Your changes were <strong>not saved</strong>, so theirs were not overwritten.</p>
-          <p style={{ marginTop: 10, color: '#5C6B7A' }}>Loading the latest version replaces what you typed here. To keep your text, choose “Keep my text open” and copy it first.</p>
+          <p style={{ marginTop: 10, color: 'var(--muted)' }}>Loading the latest version replaces what you typed here. To keep your text, choose “Keep my text open” and copy it first.</p>
         </div>
       </div>
     </Modal>
@@ -89,12 +88,12 @@ export function ConflictModal({ ctl, onReload }) {
 
 // Older imported papers may have gaps; every field must be filled in before the next save.
 export const IncompleteNote = ({ r, style }) => isIncomplete(r) && (
-  <Alert tone="warning" style={style}><strong>Incomplete paper.</strong> Missing: {r.missing.map(fieldLabel).join(', ')}. Fill in these fields to save any change.</Alert>
+  <Alert tone="warning" title="Incomplete paper." style={style}>Missing: {r.missing.map(fieldLabel).join(', ')}. Fill in these fields to save any change.</Alert>
 );
 
 const Radio = ({ name, checked, onChange, children }) => (
   <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 14, marginRight: 18 }}>
-    <input type="radio" name={name} checked={checked} onChange={onChange} style={{ accentColor: '#1F3A93' }} />{children}
+    <input type="radio" name={name} checked={checked} onChange={onChange} style={{ accentColor: 'var(--link)' }} />{children}
   </label>
 );
 
@@ -153,7 +152,7 @@ export function RecordFields({ type, ctl, sectioned }) {
 
   // Plain function (not a component) so inputs keep focus across re-renders.
   const group = (title, children) => (sectioned
-    ? <fieldset key={title} id={`sec-${title.slice(0, 1)}`} style={{ border: '1px solid #D9DEE4', borderRadius: 8, padding: '18px 20px', margin: 0, scrollMarginTop: 12 }}><legend style={{ padding: '0 8px', fontWeight: 600, fontSize: 14, color: '#1F3A93' }}>{title}</legend><div className="form-stack">{children}</div></fieldset>
+    ? <fieldset key={title} id={`sec-${title.slice(0, 1)}`} className="form-sec"><legend>{title}</legend><div className="form-stack">{children}</div></fieldset>
     : <React.Fragment key={title}>{children}</React.Fragment>);
 
   // Rev 3 · title editor: one honorific per author for this paper (dropdown of common ones, or "Other" with free text).
@@ -167,7 +166,7 @@ export function RecordFields({ type, ctl, sectioned }) {
           const h = form.honorifics?.[id] ?? honorificEntry(p.honorific);
           return (
             <div key={id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <span style={{ flex: '1 1 150px', fontSize: 13.5, minWidth: 0 }}>{p.name}{id === lead && form.authors.length > 1 && <span style={{ color: '#5C6B7A', fontSize: 12 }}> (lead)</span>}</span>
+              <span style={{ flex: '1 1 150px', fontSize: 13.5, minWidth: 0 }}>{p.name}{id === lead && form.authors.length > 1 && <span style={{ color: 'var(--muted)', fontSize: 13 }}> (lead)</span>}</span>
               <div style={{ width: 118 }}>
                 <Select aria-label={`Title for ${p.name}`} value={h.sel} onChange={(v) => setTitle(id, { sel: v, other: v === 'Other' ? h.other : '' })}
                   options={[{ value: '', label: 'No title' }, ...HONORIFICS.map((x) => ({ value: x, label: x })), { value: 'Other', label: 'Other…' }]} />
@@ -233,14 +232,14 @@ export function RecordFields({ type, ctl, sectioned }) {
   );
   const abstractField = (
     <FormField label="Abstract" required error={errors.abstract}
-      note={<span role="status" aria-live="polite" style={{ fontSize: 12.5, fontWeight: over ? 700 : 400, color: over ? '#9B1B1B' : !words ? '#5C6B7A' : under ? '#B7791F' : '#2E7D4F' }}>
+      note={<span role="status" aria-live="polite" style={{ fontSize: 13, fontWeight: over ? 700 : 400, color: over ? 'var(--bad)' : !words ? 'var(--muted)' : under ? 'var(--warn)' : 'var(--good)' }}>
         {words} / {ABSTRACT_MAX_WORDS} words{over ? `: ${words - ABSTRACT_MAX_WORDS} over the limit. Shorten the abstract to save.` : under ? `: ${ABSTRACT_MIN_WORDS - words} more needed (minimum ${ABSTRACT_MIN_WORDS}).` : ''}</span>}>
       <Textarea value={form.abstract} onChange={(v) => set({ abstract: v })} rows={6} placeholder={`Summarize the research in ${ABSTRACT_MIN_WORDS} to ${ABSTRACT_MAX_WORDS} words`} error={errors.abstract || over} />
     </FormField>
   );
   const keywordsField = (
     <FormField label="Keywords" required error={errors.keywords} hint="Pick a saved keyword, or type one and press Enter or comma. Used to tag the Research Agenda automatically."
-      note={<span role="status" aria-live="polite" style={{ fontSize: 12.5, color: keywords.length > KEYWORDS_MAX ? '#9B1B1B' : '#5C6B7A' }}>{keywords.length} / {KEYWORDS_MAX}</span>}>
+      note={<span role="status" aria-live="polite" style={{ fontSize: 13, color: keywords.length > KEYWORDS_MAX ? 'var(--bad)' : 'var(--muted)' }}>{keywords.length} / {KEYWORDS_MAX}</span>}>
       <TagInput value={keywords} onChange={(v) => set({ keywords: joinKeywords(v) })} suggestions={savedKeywords || []} max={KEYWORDS_MAX} maxLength={KEYWORD_MAX_LENGTH} placeholder="e.g. flood prediction" />
     </FormField>
   );
