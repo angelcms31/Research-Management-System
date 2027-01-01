@@ -1,7 +1,10 @@
 // How the screens read data: loading, error and "keep showing the old rows while the new ones load" in one place.
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from './index.js';
 import { onDataChange } from './transport.js';
+
+// Keeps the old object when a reload brings the same data, so the screen is not redrawn for nothing.
+const keep = (old, next) => (old && JSON.stringify(old) === JSON.stringify(next) ? old : next);
 
 export function useQuery(fn, deps = []) {
   const [state, setState] = useState({ data: null, error: null, loading: true });
@@ -11,7 +14,7 @@ export function useQuery(fn, deps = []) {
   useEffect(() => {
     let live = true;
     setState((s) => ({ ...s, error: null, loading: true }));
-    fn().then((data) => live && setState({ data, error: null, loading: false }), (error) => live && setState({ data: null, error, loading: false }));
+    fn().then((data) => live && setState((s) => ({ data: keep(s.data, data), error: null, loading: false })), (error) => live && setState({ data: null, error, loading: false }));
     return () => { live = false; };
   }, [...deps, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   return { ...state, reload };
@@ -43,7 +46,10 @@ export function AuthProvider({ children }) {
   const { reload } = q;
   // A delegation starts and ends by date, so check again now and then.
   useEffect(() => { const t = setInterval(reload, 60000); return () => clearInterval(t); }, [reload]);
-  return <AuthCtx.Provider value={{ user: q.data?.user || null, loading: q.loading && !q.data, error: q.error, reload }}>{children}</AuthCtx.Provider>;
+  const user = q.data?.user || null;
+  const loading = q.loading && !q.data;
+  const value = useMemo(() => ({ user, loading, error: q.error, reload }), [user, loading, q.error, reload]);
+  return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
 }
 export const useAuth = () => useContext(AuthCtx);
 export const useUser = () => useContext(AuthCtx).user;

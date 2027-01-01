@@ -20,6 +20,15 @@ function Root() {
   );
 }
 
+// After an update, an old open tab may ask for a screen file that no longer exists: reload once to get the new version.
+window.addEventListener('vite:preloadError', (e) => {
+  const last = +sessionStorage.getItem('plm-reloaded') || 0;
+  if (!navigator.onLine || Date.now() - last < 60000) return;
+  sessionStorage.setItem('plm-reloaded', Date.now());
+  e.preventDefault();
+  window.location.reload();
+});
+
 // HashRouter: works from any static host or file server without rewrite rules.
 createRoot(document.getElementById('root')).render(
   <HashRouter>

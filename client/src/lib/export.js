@@ -1,6 +1,5 @@
 // Export a table to a real .xlsx file, or to PDF via the browser's print dialog ("Save as PDF").
 // Both carry the standard report header: title, filter summary, generated-by and date (Documentation §9.2).
-import writeXlsxFile from 'write-excel-file/browser';
 import { exportData } from '../api/index.js';
 import { ymd } from '../../../shared/text.js';
 
@@ -18,6 +17,7 @@ export async function exportTable(request, format) {
   const summary = filters.length ? filters.join(' · ') : 'No filters applied';
 
   if (format === 'xlsx') {
+    const { default: writeXlsxFile } = await import('write-excel-file/browser'); // downloaded on the first Excel export
     const cell = (v, extra = {}) => (v === null || v === undefined || v === '' ? null : typeof v === 'number' ? { type: Number, value: v, ...extra } : { type: String, value: String(v), ...extra });
     const data = [
       [{ value: 'Pamantasan ng Lungsod ng Maynila — Research Management System', fontWeight: 'bold', fontSize: 13 }],
