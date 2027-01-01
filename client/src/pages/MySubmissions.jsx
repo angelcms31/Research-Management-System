@@ -30,13 +30,12 @@ export default function MySubmissions() {
       <div className="sheet">
         <div className="sheet-head">
           <div><h1>My Submissions</h1><p>Your uploaded research and Acknowledgement Letters</p></div>
-          <div className="sheet-actions">{types.map((t, i) => <Btn key={t.id} to={newPath(t.id)} icon="plus" variant={i === 0 ? 'primary' : 'ghost'}>Submit {t.singular.toLowerCase()}</Btn>)}</div>
         </div>
         <div className="sheet-tools">
           <Tabs label="Type of research" active={type} onChange={upd(setType)} items={[{ id: '', label: 'All', count: counts?.all }, ...types.map((t) => ({ id: t.id, label: t.label, count: counts?.[t.id] }))]} />
           <div className="sheet-filters"><SearchInput value={q} onChange={upd(setQ)} placeholder="Search my papers" size={14} style={{ flex: '1 1 220px' }} aria-label="Search this list" /></div>
         </div>
-        {filtered && <div className="list-note"><span role="status">{list.data ? `${list.data.total} submission${list.data.total === 1 ? '' : 's'}${q ? ` for “${q}”` : ''}` : ''}</span><button type="button" className="text-btn" onClick={clear}><Icon name="x" size={14} />Clear filters</button></div>}
+        <span role="status" className="sr-only">{filtered && list.data ? `${list.data.total} submission${list.data.total === 1 ? '' : 's'}${q ? ` for “${q}”` : ''}` : ''}</span>
 
         <Async q={list}>{({ rows }) => (rows.length === 0 ? (
           <EmptyState icon="file-text" title={filtered ? 'No submissions match your filters' : 'You have not submitted anything yet'}
@@ -49,12 +48,12 @@ export default function MySubmissions() {
               <thead><tr><th>Title</th><th>Type</th><th>Control No.</th><th>Year</th><th>Status</th><th>Last update</th><th className="act">Actions</th></tr></thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.id}>
+                  <tr key={r.id} className={isIncomplete(r) ? 'incomplete' : undefined}>
                     <td style={{ minWidth: 240, maxWidth: 400 }}><Link to={`/records/${r.type}/${r.id}`} className="title-link">{r.title}</Link><div className="sub">{r.id}</div></td>
                     <td data-label="Type">{TYPES[r.type].singular}</td>
                     <td data-label="Control No." style={{ whiteSpace: 'nowrap' }}>{r.controlNo}</td>
                     <td data-label="Year" style={{ whiteSpace: 'nowrap' }}><div>{r.year}<div className="sub">{semesterName(db, r.semester)}</div></div></td>
-                    <td data-label="Status"><div><Badge variant={STATUS[r.status].variant}>{STATUS[r.status].label}</Badge>{isIncomplete(r) && <div><Badge variant="warning">Incomplete</Badge></div>}{r.hasDrive && <div className="sub" style={{ whiteSpace: 'nowrap' }}><Icon name="link" size={13} /> Drive linked</div>}</div></td>
+                    <td data-label="Status"><div><Badge variant={STATUS[r.status].variant}>{STATUS[r.status].label}</Badge>{isIncomplete(r) && <div><strong>Incomplete</strong></div>}{r.hasDrive && <div className="sub" style={{ whiteSpace: 'nowrap' }}><Icon name="link" size={13} /> Drive linked</div>}</div></td>
                     <td data-label="Last update" style={{ whiteSpace: 'nowrap' }}><div>{timeAgo(r.updatedAt)}<div className="sub">{r.updatedBy === user.id ? 'by you' : `by ${r.updatedByName}`}</div></div></td>
                     <td><ActionMenu label={`Actions for ${r.id}`} items={[
                       { icon: 'eye', label: 'View', to: `/records/${r.type}/${r.id}` },
