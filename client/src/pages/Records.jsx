@@ -136,7 +136,9 @@ function RecordList({ type }) {
               <caption className="sr-only">{t.label} records</caption>
               <thead>
                 <tr>
-                  {sorts.filter(([k]) => k !== 'createdAt').map(([k, label]) => <Th key={k} k={k} label={k === 'n' ? '# Students' : label} cls={k === 'n' ? 'num' : undefined} />)}
+                  {sorts.filter(([k]) => k !== 'createdAt').map(([k, label]) => (
+                    <React.Fragment key={k}><Th k={k} label={k === 'n' ? '# Students' : label} cls={k === 'n' ? 'num' : undefined} />{k === 'indexing' && <th>DOI</th>}</React.Fragment>
+                  ))}
                   <Th k="status" label="Status" />
                   <th className="act">Actions</th>
                 </tr>
@@ -144,21 +146,21 @@ function RecordList({ type }) {
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} className={r.id === highlight ? 'flash' : isIncomplete(r) ? 'incomplete' : undefined} title={isIncomplete(r) ? `Missing: ${r.missing.map(fieldLabel).join(', ')}` : undefined}>
-                    <td style={{ minWidth: 185, maxWidth: 360 }}>
+                    <td style={{ minWidth: t.journal ? 170 : 185, maxWidth: 360 }}>
                       <Link to={`/records/${type}/${r.id}`} className="title-link">{r.title}</Link>
                       {(r.journal || r.event) && <div className="sub">{r.journal || r.event}</div>}
-                      {r.doi && <div className="sub">DOI: <a href={`https://doi.org/${r.doi}`} target="_blank" rel="noopener noreferrer">{r.doi}</a></div>}
                       {isIncomplete(r) && <div className="sub" style={{ color: 'var(--text)', fontWeight: 700 }}>Incomplete</div>}
                     </td>
-                    <td data-label={peopleLabel} style={{ minWidth: 130 }}><div>{authorNames(db, r)}{t.kinds && !isContributor(user) && <div className="sub">{KINDS[metaOf(r).people].noun === 'author' ? 'Faculty' : KINDS[metaOf(r).people].kindLabel}</div>}</div></td>
+                    <td data-label={peopleLabel} style={{ minWidth: t.journal ? 105 : 130 }}><div>{authorNames(db, r)}{t.kinds && !isContributor(user) && <div className="sub">{KINDS[metaOf(r).people].noun === 'author' ? 'Faculty' : KINDS[metaOf(r).people].kindLabel}</div>}</div></td>
                     <td data-label={unitName}><div>{unitLabel(db, r)}{t.course && <div className="sub">{PROGRAM}: {nameOf(db, 'courses', r.course, 'code')}</div>}</div></td>
                     {t.journal && <td data-label="Journal Type"><div>{indexOf(db, r.indexing)?.name || '—'}{r.indexing === 'others' && r.journalTypeOther && <div className="sub">{r.journalTypeOther}</div>}</div></td>}
-                    <td data-label="Research Agenda" style={{ minWidth: 125 }}><div>{agendaLabel(agendaOf(r).agenda)}{agendaOf(r).manual && <div className="sub">Corrected by admin</div>}</div></td>
+                    {t.journal && <td data-label="DOI" style={{ minWidth: 105, overflowWrap: 'anywhere' }}>{r.doi ? <a href={`https://doi.org/${r.doi}`} target="_blank" rel="noopener noreferrer">{r.doi.split(/(?<=[/.])/).map((part, i) => <React.Fragment key={i}>{i > 0 && <wbr />}{part}</React.Fragment>)}</a> : '—'}</td>}
+                    <td data-label="Research Agenda" style={{ minWidth: t.journal ? undefined : 125 }}><div>{agendaLabel(agendaOf(r).agenda)}{agendaOf(r).manual && <div className="sub">Corrected by admin</div>}</div></td>
                     <td data-label="Sustainability">{agendaOf(r).sustainable ? 'Yes' : 'No'}</td>
                     {t.funding && <td data-label="Funding">{r.funded ? 'Funded' : 'Unfunded'}</td>}
                     {t.course && <td data-label="# Students" className="num">{r.authors.length}</td>}
                     <td data-label="Year" style={{ whiteSpace: 'nowrap' }}><div>{r.year}<div className="sub">{semesterName(db, r.semester)}</div></div></td>
-                    <td data-label="Status" style={{ whiteSpace: 'nowrap' }}><div><Badge variant={STATUS[r.status].variant}>{STATUS[r.status].label}</Badge><div className="sub">{r.controlNo}</div>{r.hasDrive && <div className="sub"><Icon name="link" size={13} /> Drive linked</div>}</div></td>
+                    <td data-label="Status" style={t.journal ? { minWidth: 120 } : { whiteSpace: 'nowrap' }}><div><Badge variant={STATUS[r.status].variant}>{STATUS[r.status].label}</Badge><div className="sub">{r.controlNo}</div>{r.hasDrive && <div className="sub" style={{ whiteSpace: 'nowrap' }}><Icon name="link" size={13} /> Drive linked</div>}</div></td>
                     <td>
                       <ActionMenu label={`Actions for ${r.id}`} items={[
                         { icon: 'eye', label: 'View', to: `/records/${type}/${r.id}` },
