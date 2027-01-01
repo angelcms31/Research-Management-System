@@ -196,6 +196,28 @@ export const FilterSelect = ({ value, onChange, options, placeholder, label, sty
   </select>
 );
 
+// The Filters button and its menu. With `inline`, wide screens show the filters beside the search box instead of the button.
+export const FilterMenu = ({ count, inline, children }) => {
+  const [open, setOpen] = useState(false);
+  const button = useRef(null);
+  const menu = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const floating = () => getComputedStyle(menu.current).position === 'absolute'; // on phones it is part of the page, so it stays open
+    const away = (e) => { if (!menu.current.contains(e.target) && !button.current.contains(e.target) && floating()) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') { setOpen(false); button.current.focus(); } };
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  return (
+    <>
+      <button ref={button} type="button" className={`pill filter-btn${count ? ' on' : ''}${inline ? ' inline' : ''}`} aria-expanded={open} aria-controls="more-filters" onClick={() => setOpen(!open)}><Icon name="sliders" size={15} />{count ? `Filters (${count})` : 'Filters'}</button>
+      <div ref={menu} id="more-filters" role="group" aria-label="Filters" className={`more-filters${open ? ' open' : ''}${inline ? ' inline' : ''}`}>{children}</div>
+    </>
+  );
+};
+
 export const SearchInput = ({ value, onChange, placeholder, style, size = 13, ...rest }) => (
   <div style={{ position: 'relative', ...style }}>
     <Icon name="search" size={size + 1} color="var(--muted)" style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
@@ -416,20 +438,17 @@ export const EmptyState = ({ icon = 'layers', title, desc, action }) => (
 );
 
 // ─── Loading and error states ──────────────────────────────────────────────────
-export const Loading = ({ rows = 6, label = 'Loading…' }) => (
-  <div role="status" aria-label={label} style={{ padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-    {Array.from({ length: rows }, (_, i) => <div key={i} className="skeleton" style={{ width: `${[92, 78, 85, 64, 88, 72][i % 6]}%` }} />)}
-    <span style={{ fontSize: 13, color: 'var(--muted)' }}>{label}</span>
-  </div>
-);
+export const Loading = ({ label = 'Loading…' }) => <div role="status" className="loading"><span className="spinner" aria-hidden="true" />{label}</div>;
+// The whole window while the app starts. index.html shows the same thing before this file has loaded.
+export const Splash = () => <div className="splash" role="status"><img src="./plm-seal.webp" alt="" /><span className="loading"><span className="spinner" aria-hidden="true" />Loading…</span></div>;
 export const ErrorState = ({ error, onRetry, action }) => {
   const title = { 403: 'No access', 404: 'Not found' }[error.status] || 'This could not be loaded';
   return <div role="alert"><EmptyState icon={null} title={title} desc={error.message || 'Something went wrong. Please try again.'} action={action || (onRetry && ![403, 404].includes(error.status) && <Btn variant="secondary" icon="undo" onClick={onRetry}>Try again</Btn>)} /></div>;
 };
 // Shows the right state for a useQuery result. While newer data loads, the current rows stay visible but dimmed.
-export const Async = ({ q, rows, children }) => {
+export const Async = ({ q, children }) => {
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
-  if (!q.data) return <Loading rows={rows} />;
+  if (!q.data) return <Loading />;
   return <div aria-busy={q.loading} style={{ opacity: q.loading ? 0.6 : 1, transition: 'opacity .15s' }}>{children(q.data)}</div>;
 };
 export const Alert = ({ children, tone = 'error', title = TONE[tone][1], style }) => (

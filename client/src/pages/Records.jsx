@@ -1,7 +1,7 @@
 // Research record list (all five types share this screen) + the full-page add/edit form used by Published Journals.
 import React, { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ActionMenu, Async, Badge, Btn, ConfirmModal, Drawer, EmptyState, ErrorState, FilterSelect, Icon, Loading, Pager, SearchInput, Sheet, useToast } from '../components/ui.jsx';
+import { ActionMenu, Async, Badge, Btn, ConfirmModal, Drawer, EmptyState, ErrorState, FilterMenu, FilterSelect, Icon, Loading, Pager, SearchInput, Sheet, useToast } from '../components/ui.jsx';
 import PaperTabs from '../components/PaperTabs.jsx';
 import ExportMenu from '../components/ExportMenu.jsx';
 import { ConflictModal, FormFooter, IncompleteNote, RecordFields, useRecordForm } from '../components/RecordForm.jsx';
@@ -40,7 +40,6 @@ function RecordList({ type }) {
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(10);
   const [del, setDel] = useState(null);
-  const [more, setMore] = useState(!!params.get('completeness'));
   const highlight = params.get('highlight') || '';
   const search = useDebounced(q.trim());
 
@@ -93,36 +92,32 @@ function RecordList({ type }) {
     <div className="page">
       <div className="sheet">
         <div className="sheet-head">
-          <div><h1>{isContributor(user) ? t.label : 'Research Papers'}</h1><p>{count}</p></div>
+          <div><h1>{isContributor(user) ? t.label : 'Research Papers'}</h1><p><span role="status">{hasFilters && total !== undefined ? `${total} result${total === 1 ? '' : 's'}` : count}</span>{hasFilters && <button type="button" className="text-btn" onClick={clear}><Icon name="x" size={14} />Clear filters</button>}</p></div>
           <div className="sheet-actions">{canReports(user) && <ExportMenu request={{ ...filters, authorKind: filters.kind, kind: 'records' }} />}{canAdd && <Btn icon="plus" to={newPath(type)}>Add {t.singular}</Btn>}</div>
         </div>
 
         <div className="sheet-tools" role="search" aria-label={`Filter ${t.label}`}>
           {!isContributor(user) && <PaperTabs active={type} />}
           <div className="sheet-filters">
-            <SearchInput value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Search this list" size={14} style={{ flex: '5 1 140px', minWidth: 0 }} aria-label={`Search ${t.label}`} />
-            <button type="button" className={`pill${moreCount ? ' on' : ''}`} aria-expanded={more} aria-controls="more-filters" onClick={() => setMore(!more)}><Icon name="sliders" size={15} />{moreCount ? `Filters (${moreCount})` : 'Filters'}</button>
+            <SearchInput value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Search" size={14} style={{ flex: '5 1 140px', minWidth: 0 }} aria-label={`Search ${t.label}`} />
+            <FilterMenu count={moreCount} inline={isContributor(user)}>
+              <FilterSelect label="Academic year" value={shared.year} onChange={(v) => { setShared({ year: v }); setPage(1); }} placeholder="All years" options={db.academicYears.map((y) => y.label)} />
+              {user.role !== 'coordinator' && !isContributor(user) && (isOffice
+                ? <FilterSelect label="Office" value={f.unit} onChange={(v) => upd({ unit: v })} placeholder="All offices" options={db.offices.map((o) => ({ value: o.id, label: o.name }))} />
+                : <FilterSelect label={UNIT.one} value={f.unit} onChange={(v) => upd({ unit: v })} placeholder={`All ${UNIT.lowerMany}`} options={db.colleges.map((c) => ({ value: c.id, label: `${c.abbr} — ${c.name}` }))} />)}
+              <FilterSelect label="Semester" value={shared.semester} onChange={(v) => { setShared({ semester: v }); setPage(1); }} placeholder="All semesters" options={db.semesters.map((s) => ({ value: s.id, label: s.name }))} />
+              {t.kinds && !isContributor(user) && <FilterSelect label="Author type" value={f.kind} onChange={(v) => upd({ kind: v })} placeholder="All author types" options={AUTHOR_TYPE_FILTER.filter((o) => user.role !== 'coordinator' || o.value !== 'employees')} />}
+              {t.journal && <FilterSelect label="Journal type" value={f.indexing} onChange={(v) => upd({ indexing: v })} placeholder="All journal types" options={db.indexing.map((i) => ({ value: i.id, label: i.name }))} />}
+              {t.funding && <FilterSelect label="Funding" value={f.funding} onChange={(v) => upd({ funding: v })} placeholder="Any funding" options={[{ value: 'yes', label: 'Funded' }, { value: 'no', label: 'Unfunded' }]} />}
+              <FilterSelect label="Research agenda" value={f.agenda} onChange={(v) => upd({ agenda: v })} placeholder="All agendas" options={AGENDA_OPTIONS.map((a) => ({ value: a.id, label: a.label }))} />
+              <FilterSelect label="Sustainability" value={f.sustain} onChange={(v) => upd({ sustain: v })} placeholder="Sustainability" options={[{ value: 'yes', label: 'Sustainability: Yes' }, { value: 'no', label: 'Sustainability: No' }]} />
+              {isAdmin(user) && <FilterSelect label="Completeness" value={f.completeness} onChange={(v) => upd({ completeness: v })} placeholder="Complete and incomplete" options={[{ value: 'incomplete', label: 'Incomplete papers' }, { value: 'complete', label: 'Complete papers' }]} />}
+            </FilterMenu>
           </div>
         </div>
 
-        {more && <div id="more-filters" className="more-filters">
-          <FilterSelect label="Academic year" value={shared.year} onChange={(v) => { setShared({ year: v }); setPage(1); }} placeholder="All years" options={db.academicYears.map((y) => y.label)} />
-          {user.role !== 'coordinator' && !isContributor(user) && (isOffice
-            ? <FilterSelect label="Office" value={f.unit} onChange={(v) => upd({ unit: v })} placeholder="All offices" options={db.offices.map((o) => ({ value: o.id, label: o.name }))} />
-            : <FilterSelect label={UNIT.one} value={f.unit} onChange={(v) => upd({ unit: v })} placeholder={`All ${UNIT.lowerMany}`} options={db.colleges.map((c) => ({ value: c.id, label: `${c.abbr} — ${c.name}` }))} />)}
-          <FilterSelect label="Semester" value={shared.semester} onChange={(v) => { setShared({ semester: v }); setPage(1); }} placeholder="All semesters" options={db.semesters.map((s) => ({ value: s.id, label: s.name }))} />
-          {t.kinds && !isContributor(user) && <FilterSelect label="Author type" value={f.kind} onChange={(v) => upd({ kind: v })} placeholder="All author types" options={AUTHOR_TYPE_FILTER.filter((o) => user.role !== 'coordinator' || o.value !== 'employees')} />}
-          {t.journal && <FilterSelect label="Journal type" value={f.indexing} onChange={(v) => upd({ indexing: v })} placeholder="All journal types" options={db.indexing.map((i) => ({ value: i.id, label: i.name }))} />}
-          {t.funding && <FilterSelect label="Funding" value={f.funding} onChange={(v) => upd({ funding: v })} placeholder="Any funding" options={[{ value: 'yes', label: 'Funded' }, { value: 'no', label: 'Unfunded' }]} />}
-          <FilterSelect label="Research agenda" value={f.agenda} onChange={(v) => upd({ agenda: v })} placeholder="All research agendas" options={AGENDA_OPTIONS.map((a) => ({ value: a.id, label: a.label }))} />
-          <FilterSelect label="Sustainability" value={f.sustain} onChange={(v) => upd({ sustain: v })} placeholder="Sustainability: any" options={[{ value: 'yes', label: 'Sustainability: Yes' }, { value: 'no', label: 'Sustainability: No' }]} />
-          {isAdmin(user) && <FilterSelect label="Completeness" value={f.completeness} onChange={(v) => upd({ completeness: v })} placeholder="Complete and incomplete" options={[{ value: 'incomplete', label: 'Incomplete papers' }, { value: 'complete', label: 'Complete papers' }]} />}
-        </div>}
-
-        {(hasFilters || (total > 0)) && <div className="list-note">
-          <span role="status">{hasFilters && total !== undefined ? `${total} result${total === 1 ? '' : 's'}` : ''}</span>
-          {hasFilters && <button type="button" className="text-btn" onClick={clear}><Icon name="x" size={14} />Clear filters</button>}
-          <FilterSelect label="Sort by" style={{ marginLeft: 'auto' }} value={`${sort.key}:${sort.dir}`} onChange={(v) => { const [key, dir] = v.split(':'); setSort({ key, dir }); }}
+        {total > 0 && <div className="list-note sort-only">
+          <FilterSelect label="Sort by" value={`${sort.key}:${sort.dir}`} onChange={(v) => { const [key, dir] = v.split(':'); setSort({ key, dir }); }}
             options={[...sorts.flatMap(([k, l]) => { const [asc, desc] = SORT_WORDS[k] || ['A to Z', 'Z to A']; return [{ value: `${k}:desc`, label: `Sort: ${l}, ${desc}` }, { value: `${k}:asc`, label: `Sort: ${l}, ${asc}` }]; }), ...(sort.key === 'status' ? [{ value: `status:${sort.dir}`, label: 'Sort: Status' }] : [])]} />
         </div>}
 

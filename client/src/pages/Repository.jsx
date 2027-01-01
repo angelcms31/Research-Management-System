@@ -2,7 +2,7 @@
 // All state is in the URL (?q=…&type=…) so the Back button and shared links just work.
 import React, { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Async, Btn, EmptyState, FilterSelect, Icon, Loading, SearchInput } from '../components/ui.jsx';
+import { Async, Btn, EmptyState, FilterMenu, FilterSelect, Icon, Loading, SearchInput } from '../components/ui.jsx';
 import PaperTabs from '../components/PaperTabs.jsx';
 import ExportMenu from '../components/ExportMenu.jsx';
 import * as api from '../api/index.js';
@@ -21,7 +21,6 @@ export default function Repository() {
   const [params, setParams] = useSearchParams();
   const [draft, setDraft] = useState(params.get('q') || '');
   const [open, setOpen] = useState({});
-  const [more, setMore] = useState(false);
   const q = params.get('q') || '';
   const f = Object.fromEntries(FACETS.map((k) => [k, params.get(k) || '']));
   const sort = params.get('sort') || 'relevance';
@@ -55,21 +54,19 @@ export default function Repository() {
               <SearchInput value={draft} onChange={setDraft} size={14} aria-label="Search the repository" placeholder="Search all papers" title={`Title, author, ${UNIT.lower}, journal, event or keyword`} />
               <Btn type="submit">Search</Btn>
             </form>
-            <button type="button" className={`pill${moreCount ? ' on' : ''}`} aria-expanded={more} aria-controls="more-filters" onClick={() => setMore(!more)}><Icon name="sliders" size={15} />{moreCount ? `Filters (${moreCount})` : 'Filters'}</button>
+            <FilterMenu count={moreCount}>
+              <FilterSelect label="Record type" value={f.type} onChange={(v) => setP({ type: v })} placeholder="All types" options={visibleTypes(user).map((t) => ({ value: t.id, label: t.label }))} />
+              {user.role !== 'coordinator' && <FilterSelect label={UNIT.one} value={f.college} onChange={(v) => setP({ college: v })} placeholder={`All ${UNIT.lowerMany}`} options={db.colleges.map((c) => ({ value: c.id, label: c.abbr }))} />}
+              <FilterSelect label="Academic year" value={f.year} onChange={(v) => setP({ year: v })} placeholder="All years" options={db.academicYears.map((y) => y.label)} />
+              <FilterSelect label="Semester" value={f.semester} onChange={(v) => setP({ semester: v })} placeholder="All semesters" options={db.semesters.map((s) => ({ value: s.id, label: s.name }))} />
+              <FilterSelect label="Author" value={f.author} onChange={(v) => setP({ author: v })} placeholder="Any author" options={search.data?.authors || []} />
+              <FilterSelect label="Journal type" value={f.index} onChange={(v) => setP({ index: v })} placeholder="Any journal type" options={db.indexing.map((i) => ({ value: i.id, label: i.name }))} />
+              <FilterSelect label="Research Agenda" value={f.agenda} onChange={(v) => setP({ agenda: v })} placeholder="All research agendas" options={AGENDA_OPTIONS.map((a) => ({ value: a.id, label: a.label }))} />
+              <FilterSelect label="Sustainability" value={f.sustain} onChange={(v) => setP({ sustain: v })} placeholder="Sustainability: any" options={[{ value: 'yes', label: 'Sustainability: Yes' }, { value: 'no', label: 'Sustainability: No' }]} />
+              <FilterSelect label="Sort by" value={sort} onChange={(v) => setP({ sort: v === 'relevance' ? '' : v })} options={Object.entries(SORTS).map(([value, label]) => ({ value, label: `Sort: ${label}` }))} />
+            </FilterMenu>
           </div>
         </div>
-
-        {more && <div id="more-filters" className="more-filters">
-          <FilterSelect label="Record type" value={f.type} onChange={(v) => setP({ type: v })} placeholder="All types" options={visibleTypes(user).map((t) => ({ value: t.id, label: t.label }))} />
-          {user.role !== 'coordinator' && <FilterSelect label={UNIT.one} value={f.college} onChange={(v) => setP({ college: v })} placeholder={`All ${UNIT.lowerMany}`} options={db.colleges.map((c) => ({ value: c.id, label: c.abbr }))} />}
-          <FilterSelect label="Academic year" value={f.year} onChange={(v) => setP({ year: v })} placeholder="All years" options={db.academicYears.map((y) => y.label)} />
-          <FilterSelect label="Semester" value={f.semester} onChange={(v) => setP({ semester: v })} placeholder="All semesters" options={db.semesters.map((s) => ({ value: s.id, label: s.name }))} />
-          <FilterSelect label="Author" value={f.author} onChange={(v) => setP({ author: v })} placeholder="Any author" options={search.data?.authors || []} />
-          <FilterSelect label="Journal type" value={f.index} onChange={(v) => setP({ index: v })} placeholder="Any journal type" options={db.indexing.map((i) => ({ value: i.id, label: i.name }))} />
-          <FilterSelect label="Research Agenda" value={f.agenda} onChange={(v) => setP({ agenda: v })} placeholder="All research agendas" options={AGENDA_OPTIONS.map((a) => ({ value: a.id, label: a.label }))} />
-          <FilterSelect label="Sustainability" value={f.sustain} onChange={(v) => setP({ sustain: v })} placeholder="Sustainability: any" options={[{ value: 'yes', label: 'Sustainability: Yes' }, { value: 'no', label: 'Sustainability: No' }]} />
-          <FilterSelect label="Sort by" value={sort} onChange={(v) => setP({ sort: v === 'relevance' ? '' : v })} options={Object.entries(SORTS).map(([value, label]) => ({ value, label: `Sort: ${label}` }))} />
-        </div>}
 
         {!active && <Async q={search}>{({ browse }) => (browse.every((b) => !b.items.length) ? <EmptyState icon="search" title="The repository is empty" desc="Papers appear here as soon as they are uploaded." /> : (
           <div className="browse">{browse.filter((b) => b.items.length).map(({ title, items }) => (

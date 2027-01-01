@@ -89,9 +89,12 @@ option { background: var(--card); color: var(--text); }
 @keyframes flash { 0%, 60% { background: var(--flash); } 100% { background: transparent; } }
 
 /* ─── Loading ─── */
-.skeleton { height: 14px; border-radius: 7px; background: linear-gradient(90deg, var(--soft) 25%, var(--line) 50%, var(--soft) 75%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
+.loading { display: flex; align-items: center; justify-content: center; gap: 9px; padding: 48px 20px; font-size: 14px; font-weight: 600; color: var(--muted); animation: appear .2s .15s backwards; } /* quick loads show nothing */
+.loading .spinner { width: 16px; height: 16px; color: var(--link); }
+.splash { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; pointer-events: none; }
+.splash img { width: 76px; height: 76px; } .splash .loading { padding: 0; animation: none; }
+@keyframes appear { from { opacity: 0; } }
 .spinner { width: 13px; height: 13px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; display: inline-block; animation: spin .7s linear infinite; }
-@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ─── Shell ─── */
@@ -154,9 +157,21 @@ option { background: var(--card); color: var(--text); }
 .sheet-filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
 .sheet-tools > .tabs + .sheet-filters { flex: 1 1 290px; max-width: 440px; flex-wrap: nowrap; } .sheet-filters > .pill { flex-shrink: 0; }
 .sheet-tools > .sheet-filters:only-child { flex: 1; } .sheet-tools > .sheet-filters:only-child > div:has(> input) { max-width: 420px; }
-.more-filters { margin: 0 26px 16px; padding: 14px; background: var(--soft); border-radius: var(--radius-card); display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+/* Filters open as a small menu under their button, so the table does not move */
+.sheet-filters { position: relative; }
+.more-filters { display: none; position: absolute; z-index: 30; top: calc(100% + 8px); right: 0; width: 460px; max-width: 100vw; padding: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow); }
+.more-filters.open { display: grid; } .more-filters > .filter-select { width: 100%; min-width: 0; }
+@media (min-width: 1200px) { /* few filters: all in one line with the search box */
+  .filter-btn.inline { display: none; } .more-filters.inline { display: contents; }
+  .sheet-filters:has(> .inline) { flex-wrap: nowrap; gap: 8px; }
+  .sheet-tools > .sheet-filters:has(> .inline) > div:has(> input) { flex: 1.9 1 0 !important; }
+  .more-filters.inline > .filter-select[aria-label="Academic year"] { flex-grow: 1; } .more-filters.inline > .filter-select:is([aria-label="Semester"], [aria-label="Journal type"]) { flex-grow: 1.45; } .more-filters.inline > .filter-select[aria-label="Sustainability"] { flex-grow: 1.75; }
+  .more-filters.inline > .filter-select { flex: 1.15 1 0; width: 0; max-width: 200px; padding-left: 13px; padding-right: 24px; background-position: right 16px center, right 11px center; }
+}
 .list-note { display: flex; align-items: center; gap: 8px; margin: -8px 26px 10px; font-size: 14px; font-weight: 600; color: var(--muted); }
-.list-note .filter-select { display: none; }
+.list-note .filter-select, .list-note.sort-only { display: none; }
+.sheet-head p:has(.text-btn) { display: flex; align-items: center; }
+.sheet-head p .text-btn { margin: -3px 0 -3px 8px; padding: 3px 6px; }
 .back-link { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 8px; font-size: 14px; font-weight: 600; color: var(--link); text-decoration: none; } .back-link:hover { text-decoration: underline; }
 /* Administration menu: groups of filled buttons with an arrow */
 .admin-menu { padding: 20px 26px 26px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 24px 22px; }
@@ -280,10 +295,10 @@ option { background: var(--card); color: var(--text); }
   .facts { gap: 14px 18px; }
   .sheet-filters > .date-filter { flex: 1 1 40%; } .date-filter input { flex: 1; min-width: 0; }
   .profile-page > .sheet { padding: 18px; } .profile-page .password-form { grid-template-columns: minmax(0, 1fr); }
-  .list-note { margin: 0 16px 14px; flex-wrap: wrap; } .list-note .filter-select { display: block; width: 100%; }
+  .list-note, .list-note.sort-only { display: flex; margin: 0 16px 14px; flex-wrap: wrap; } .list-note .filter-select { display: block; width: 100%; }
   .brand small { display: none; } .brand { max-width: 170px; }
-  .sheet-head { padding: 18px 16px 0; } .sheet-tools { padding: 10px 16px 14px; } .more-filters { margin: 0 16px 14px; }
-  .sheet-filters { width: 100%; } .sheet-tools > .sheet-filters:only-child > div:has(> input) { max-width: none; } .sheet-filters > .pill { flex-grow: 1; justify-content: center; } .sheet-filters > .filter-select, .more-filters > .filter-select { flex: 1 1 40%; min-width: 0; justify-content: center; }
+  .sheet-head { padding: 18px 16px 0; } .sheet-tools { padding: 10px 16px 14px; } .more-filters { position: static; width: 100%; padding: 12px; border: none; background: var(--soft); box-shadow: none; }
+  .sheet-filters { width: 100%; } .sheet-tools > .sheet-filters:only-child > div:has(> input) { max-width: none; } .sheet-filters > .pill { flex-grow: 1; justify-content: center; } .sheet-filters > .filter-select { flex: 1 1 40%; min-width: 0; justify-content: center; }
   .dash, .dash-row, .dash-side, .dash-pair { gap: 14px; } .dash-pair { grid-template-columns: minmax(0, 1fr); } .dash-card { padding: 18px 16px; }
   .tiles { gap: 10px; } .tile { padding: 12px; }
   .bar-list:not(.short) li { grid-template-columns: 128px minmax(0, 1fr); gap: 8px; }
