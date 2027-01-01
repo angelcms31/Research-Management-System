@@ -302,7 +302,7 @@ option { background: var(--card); color: var(--text); }
   .tbl.cards td[data-label]::before { content: attr(data-label); font-size: 13px; font-weight: 600; color: var(--muted); }
   .sheet .tbl.cards tbody tr:hover td, .sheet .tbl.cards tbody tr:hover td:last-child { background: none; }
   .tbl.cards .clip { max-width: 100% !important; white-space: normal; }
-  .tbl.cards .row-actions { position: absolute; top: 6px; right: 6px; margin: 0; } .tbl.cards .icon-act { width: 44px; height: 44px; } .tbl.cards tr:has(.row-actions) td:first-child { padding-right: 40px; }
+  .tbl.cards .row-actions { position: absolute; top: 6px; right: 6px; margin: 0; } .tbl.cards .icon-act { width: 44px; height: 44px; } .tbl.cards tr:has(.row-actions) td:first-child { padding-right: 40px !important; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 /* On phones the export button can sit at the left edge, so its menu opens to the right. */
