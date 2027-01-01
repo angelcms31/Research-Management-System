@@ -31,7 +31,7 @@ export default function Dashboard() {
     <div className="page">
       <h1 className="sr-only">Dashboard</h1>
       {q.data ? <Figures d={q.data} loading={q.loading} {...{ user, types, filters }} />
-        : <section className="sheet dash-card"><div className="sec-head"><h2 className="sec-title">Overview</h2>{filters}</div><Async q={q} rows={10} /></section>}
+        : <section className="sheet dash-card"><div className="sec-head"><h2 className="sec-title">Overview</h2>{filters}</div><Async q={q} /></section>}
     </div>
   );
 }

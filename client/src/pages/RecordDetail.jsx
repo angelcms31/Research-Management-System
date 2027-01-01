@@ -68,7 +68,7 @@ export default function RecordDetail() {
   if (q.error?.status === 404 || (q.data && q.data.record.type !== type)) {
     return <div className="page"><Card pad={false}><EmptyState icon="search" title="Record not found" desc="It may have been archived or deleted, or you may not have access to it." action={<Btn to={`/records/${type}`} variant="secondary">Back to {t.label}</Btn>} /></Card></div>;
   }
-  if (!q.data) return <div className="page"><Card pad={false}><Async q={q} rows={10} /></Card></div>;
+  if (!q.data) return <div className="page"><Card pad={false}><Async q={q} /></Card></div>;
   return <Detail {...q.data} />;
 }
 

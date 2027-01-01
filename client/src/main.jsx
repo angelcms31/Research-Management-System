@@ -4,8 +4,6 @@ import { HashRouter } from 'react-router-dom';
 import App from './App.jsx';
 import { AuthProvider } from './api/hooks.jsx';
 import { ToastProvider } from './components/ui.jsx';
-import './theme.css';
-import './index.css';
 
 // Role switcher and screen-state preview. `import.meta.env.DEV` is false in a build, so none of it is included there.
 const DevBar = import.meta.env.DEV ? lazy(() => import('./dev/DevBar.jsx')) : null;

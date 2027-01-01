@@ -186,7 +186,7 @@ function AuditLog(head) {
           <label className="date-filter">To <input className="field" type="date" value={f.to} onChange={(e) => set('to')(e.target.value)} aria-label="To date" /></label>
           {dirty && <button type="button" className="text-btn" onClick={() => { setF({ q: '', user: '', module: '', action: '', from: '', to: '', acting: '' }); setPage(1); }}><Icon name="x" size={14} />Clear filters</button>}
         </>}>
-        <Async q={list} rows={10}>{({ rows }) => (rows.length === 0 ? <EmptyState icon="shield" title="No audit entries" desc="No entries match the current filters." /> : (
+        <Async q={list}>{({ rows }) => (rows.length === 0 ? <EmptyState icon="shield" title="No audit entries" desc="No entries match the current filters." /> : (
           <div className="tbl-wrap" tabIndex={0} role="region" aria-label="Audit log table"><table className="tbl cards">
             <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Module</th><th>Record</th><th>Details</th></tr></thead>
             <tbody>{rows.map((a) => (

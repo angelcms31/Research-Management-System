@@ -83,7 +83,7 @@ function Deactivated({ course: c, onOpen }) {
     <Card style={{ marginTop: 16 }}>
       <CardTitle title={`${c.abbr} — ${c.name}`} sub={`Deactivated. ${total ? `Still linked: ${GROUPS.filter(([k]) => c.counts[k]).map(([k, , one]) => plural(c.counts[k], one).replace('facultys', 'faculty')).join(', ')}.` : 'Nothing is linked to it.'}`}
         right={total > 0 && <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><Btn size="sm" icon="layers" onClick={() => onOpen(c, 'merge')}>Merge all…</Btn><Btn size="sm" variant="secondary" icon="sliders" onClick={() => onOpen(c, 'split')}>Split…</Btn></span>} />
-      {c.counts.papers > 0 && <Async q={q} rows={4}>{({ papers }) => (
+      {c.counts.papers > 0 && <Async q={q}>{({ papers }) => (
           <div className="tbl-wrap" tabIndex={0} role="region" aria-label={`Papers of ${c.abbr}`} style={{ maxHeight: 300, overflowY: 'auto', margin: '0 -22px -20px', borderRadius: '0 0 var(--radius-card) var(--radius-card)' }}><table className="tbl cards">
             <thead><tr><th>Title</th><th>ID</th><th>Type</th><th>Authors</th><th>{PROGRAM}</th></tr></thead>
             <tbody>{papers.map((r) => (

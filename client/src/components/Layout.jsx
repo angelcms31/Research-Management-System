@@ -1,7 +1,7 @@
 // App shell: teal sidebar (profile, menu, log out) and top bar (PLM seal, light/dark switch, notifications).
 import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
-import { ConfirmModal, ErrorState, Icon, Loading, useToast } from './ui.jsx';
+import { ConfirmModal, ErrorState, Icon, Loading, Splash, useToast } from './ui.jsx';
 import ThemeSwitch from './ThemeSwitch.jsx';
 import * as api from '../api/index.js';
 import { LookupProvider, useAuth, useQuery } from '../api/hooks.jsx';
@@ -100,7 +100,7 @@ function Bell({ user }) {
         <div className="popover" style={{ width: 'min(350px, calc(100vw - 28px))' }}>
           <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--line)', fontWeight: 800, fontSize: 16 }}>Notifications</div>
           <div style={{ maxHeight: 340, overflowY: 'auto' }}>
-            {!q.data && !q.error && <Loading rows={3} />}
+            {!q.data && !q.error && <Loading />}
             {q.error && <div style={{ padding: 20, fontSize: 14, color: 'var(--bad)', textAlign: 'center' }}>Notifications could not be loaded.</div>}
             {q.data && items.length === 0 && <div style={{ padding: 20, fontSize: 14, color: 'var(--muted)', textAlign: 'center' }}>{isContributor(user) ? 'No Acknowledgement Letters yet.' : 'No recent uploads.'}</div>}
             {items.map(({ text, ts, ...r }) => (
@@ -154,13 +154,13 @@ export default function Shell() {
     return () => { evs.forEach((e) => window.removeEventListener(e, bump)); clearInterval(t); };
   }, [user?.id, idleMinutes]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (loading) return <Whole><Loading rows={4} /></Whole>;
+  if (loading) return <Splash />;
   if (error) return <Whole><ErrorState error={error} onRetry={reload} /></Whole>;
   if (!user) return <Navigate to="/login" replace state={{ from: pathname }} />;
   if (user.mustChangePassword) return <Navigate to="/change-password" replace />;
   if (!canRoute(user, pathname)) return <Forbidden />;
   if (lookups.error) return <Whole><ErrorState error={lookups.error} onRetry={lookups.reload} /></Whole>;
-  if (!lookups.data) return <Whole><Loading rows={4} /></Whole>;
+  if (!lookups.data) return <Splash />;
 
   return (
     <div className="shell">

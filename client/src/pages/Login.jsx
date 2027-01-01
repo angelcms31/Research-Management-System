@@ -1,7 +1,7 @@
 // Sign in, password-reset request and change password.
 import React, { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import { Alert, Btn, FormField, Input, Loading, useToast } from '../components/ui.jsx';
+import { Alert, Btn, FormField, Input, Splash, useToast } from '../components/ui.jsx';
 import ThemeSwitch from '../components/ThemeSwitch.jsx';
 import { auth } from '../api/index.js';
 import { useAction, useAuth } from '../api/hooks.jsx';
@@ -35,7 +35,7 @@ export function Login() {
   const [formError, setFormError] = useState(() => (sessionStorage.getItem('plm-idle') ? 'You were signed out after a period of inactivity. Please sign in again.' : ''));
   useEffect(() => { sessionStorage.removeItem('plm-idle'); }, []);
 
-  if (loading) return <Frame><Loading rows={3} /></Frame>;
+  if (loading) return <Splash />;
   if (user) return <Navigate to={loc.state?.from || '/dashboard'} replace />;
 
   const submit = (e) => {
@@ -134,7 +134,7 @@ export function PasswordForm({ must, onDone, children }) {
 export function ChangePassword() {
   const { user, loading } = useAuth();
   const [done, setDone] = useState(false);
-  if (loading) return <Frame><Loading rows={3} /></Frame>;
+  if (loading) return <Splash />;
   if (!user) return <Navigate to="/login" replace />;
   if (!user.mustChangePassword) return <Navigate to={done ? '/dashboard' : '/profile'} replace />; // `done` waits for the refreshed account
   return (

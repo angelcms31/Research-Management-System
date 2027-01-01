@@ -60,7 +60,7 @@ function ReportScreen({ id }) {
         <div className="stack">
           {id === 'custom' && <Builder b={b} setB={setB} db={db} types={types} />}
 
-          {!q.data && <Card pad={false}><Async q={q} rows={8} /></Card>}
+          {!q.data && <Card pad={false}><Async q={q} /></Card>}
           {q.data && <Result built={q.data} loading={q.loading} title={title} onClear={() => setSf({ year: '', semester: '', college: '', agenda: '', sustain: '' })} />}
         </div>
       </div>

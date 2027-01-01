@@ -9,9 +9,12 @@
       // Before the first paint, so dark mode never flashes white.
       try { if (localStorage.getItem('plm-theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch (e) { /* storage blocked: light */ }
     </script>
+    <link rel="stylesheet" href="/src/theme.css" />
+    <link rel="stylesheet" href="/src/index.css" />
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Shown until the app starts. Same markup as Splash in components/ui.jsx, so nothing jumps. -->
+    <div id="root"><div class="splash" role="status"><img src="./plm-seal.webp" alt="" /><span class="loading"><span class="spinner" aria-hidden="true"></span>Loading…</span></div></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
