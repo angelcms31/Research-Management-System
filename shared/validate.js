@@ -1,5 +1,6 @@
 // Form validation (Documentation §8.3). Returns { field: message }; empty object = valid.
 import { MASTERS, PROGRAM, UNIT, metaOf } from './schema.js';
+import { IMAGE_LINK_ERROR, isImageLink } from './image.js';
 import { parseDriveLink } from './drive.js';
 import { ABSTRACT_MAX_WORDS, ABSTRACT_MIN_WORDS, EMAIL_RE, KEYWORDS_MAX, KEYWORD_MAX_LENGTH, splitKeywords, wordCount } from './text.js';
 
@@ -84,6 +85,7 @@ export const validateUser = (form, db) => {
   else if (db?.users?.some((x) => x.id !== form.id && x.email.toLowerCase() === form.email.trim().toLowerCase())) e.email = 'This email is already used by another account.';
   if (form.role === 'coordinator' && !form.college) e.college = 'A coordinator must be assigned to a college.';
   if (['faculty', 'student', 'employee'].includes(form.role) && !form.personId) e.personId = 'Link this account to a person from the master list.';
+  if (form.photoUrl && !isImageLink(form.photoUrl)) e.photoUrl = IMAGE_LINK_ERROR;
   return e;
 };
 
