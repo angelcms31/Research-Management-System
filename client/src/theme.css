@@ -25,7 +25,7 @@
   --primary-hover: #1D4052;
   --on-primary: #FFFFFF;
   --tab: #C77A2B;           /* underline of the active tab */
-  --good: #2F6F5E;
+  --good: #14794A;
   --bad: #C8372D;
   --warn: #87500F;
   --sidebar: #275167;
@@ -37,8 +37,15 @@
   --dot: #C8372D;           /* notification dot */
   --chart: #275167;
   --chart-fill: #27516714;
+  --series-1: #275167;      /* paper types in a stacked chart, in the order of TYPES */
+  --series-2: #7D6BB0;
+  --series-3: #B5483C;
+  --series-4: #C77A2B;
+  --series-5: #2F8A5F;
   --chart-grid: #DFE8EE;
+  --attention: #9F4410;     /* the Dashboard number that needs attention */
   --flash: #FBE8CF;
+  --paper: #FFFFFF;         /* the Acknowledgement Letter: always white paper, also in dark mode */
   --backdrop: #0E202973;
   --shadow: 0 10px 30px #0E202926;
 }
@@ -70,7 +77,13 @@
   --dot: #FF7F73;
   --chart: #74B3CF;
   --chart-fill: #74B3CF24;
+  --series-1: #74B3CF;
+  --series-2: #B3A4E6;
+  --series-3: #F08A80;
+  --series-4: #E39A50;
+  --series-5: #7FD0B6;
   --chart-grid: #28495A;
+  --attention: #F0A06A;
   --flash: #4A3B22;
   --backdrop: #03090DA6;
   --shadow: 0 10px 30px #00000073;
