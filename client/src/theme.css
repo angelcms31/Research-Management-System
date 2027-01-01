@@ -24,7 +24,6 @@
   --primary: #275167;       /* main buttons, current page number */
   --primary-hover: #1D4052;
   --on-primary: #FFFFFF;
-  --tab: #C77A2B;           /* underline of the active tab */
   --good: #14794A;
   --bad: #C8372D;
   --warn: #87500F;
@@ -64,7 +63,6 @@
   --primary: #3B7690;
   --primary-hover: #33687F;
   --on-primary: #FFFFFF;
-  --tab: #E39A50;
   --good: #7FD0B6;
   --bad: #FF9D93;
   --warn: #F0BC7A;
